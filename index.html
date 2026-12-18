@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Vida" />
+  <title>Vida</title>
+  <meta name="description" content="Ett lugnt och utmanande flygspel i en oändlig värld av raviner, dyner, skogar, berg och hav." />
+  <meta name="theme-color" content="#e9a96e" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta property="og:title" content="Vida" />
+  <meta property="og:description" content="Ingen väg. Bara luft." />
+  <meta property="og:image" content="/og-image.jpg" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="loading">
+    <div class="bar"><div id="loadbar"></div></div>
+    <div id="loadtext">Formar landskapet…</div>
+  </div>
+
+  <div id="intro" class="hidden">
+    <div class="sub">Ingen väg. Bara luft.</div>
+  </div>
+
+  <div id="place"><div id="place-name"></div><div id="place-sub"></div></div>
+
+  <div id="help" class="hidden">
+    <div><b>↑ ↓</b> nosen &nbsp; <b>← →</b> roll</div>
+    <div><b>Shift</b> / <b>Ctrl</b> gas &nbsp; <b>Z X</b> sidroder &nbsp; <b>Mellanslag</b> broms</div>
+    <div><b>C</b> kamera &nbsp; <b>I</b> vänd höjdroder &nbsp; <b>R</b> backa &nbsp; <b>Tab</b> instrument &nbsp; <b>K</b> karta &nbsp; <b>F</b> foto &nbsp; <b>T</b> tid &nbsp; <b>Y</b> väder &nbsp; <b>U</b> musik &nbsp; <b>M</b> ljud &nbsp; <b>V</b> vario &nbsp; <b>H</b> hjälp</div>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div><span id="hud-spd">0</span><small>km/h</small></div>
+    <div><span id="hud-alt">0</span><small>m över mark</small></div>
+    <div><span id="hud-thr">0</span><small>% gas</small></div>
+    <div><span><b id="hud-arrow" class="arrow">↑</b> <span id="hud-wind">0</span></span><small>vind km/h</small></div>
+    <div><span id="hud-vario">0</span><small>luft m/s</small></div>
+    <div><span id="hud-time">07.36</span><small>klockan</small></div>
+    <div><span id="hud-fps">–</span><small>bilder/s</small></div>
+  </div>
+
+  <div id="map"><canvas></canvas><button class="close" tabindex="-1" aria-label="Stäng kartan"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Stäng</span></button></div>
+  <div id="photobar">FOTOLÄGE &nbsp;·&nbsp; pilar vinkel &nbsp;·&nbsp; Shift / Ctrl avstånd &nbsp;·&nbsp; 1–4 filter &nbsp;·&nbsp; Enter spara &nbsp;·&nbsp; F tillbaka</div>
+
+  <div id="farewell"><div class="big">Tack för flygturen</div><div class="small">tryck på valfri tangent för att flyga igen</div></div>
+
+  <div id="score"><span id="score-num">0</span><small>poäng</small></div>
+  <div id="tricks"></div>
+
+  <div id="toast"></div>
+  <div id="fade"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

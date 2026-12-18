@@ -1,0 +1,25 @@
+{
+  "name": "vida",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5195 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 5195",
+    "tauri": "tauri",
+    "app": "tauri build --target universal-apple-darwin",
+    "bench": "node scripts/bench.mjs",
+    "test": "node --test \"tests/*.test.mjs\""
+  },
+  "dependencies": {
+    "simplex-noise": "^4.0.3",
+    "three": "^0.185.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.2",
+    "puppeteer-core": "^23.11.1",
+    "vite": "^8.2.0"
+  },
+  "license": "MIT"
+}
