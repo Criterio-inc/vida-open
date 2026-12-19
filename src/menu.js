@@ -1,5 +1,6 @@
 // Kantmenyn: en smal list i vänsterkanten som glider ut när muspekaren når den
 // och stängs när pekaren lämnar. Paus, karta, fotoläge, kontroller och avsluta.
+// Medan menyn är framme visas också hjälpraden från starten (se style.css).
 const ICON = {
   pause: '<rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/>',
   play: '<path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.4-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z"/>',
@@ -12,10 +13,14 @@ const svg = (name, fill = false) => `<svg viewBox="0 0 24 24" width="20" height=
 
 const CONTROLS = [
   ['Flyga', [['↑ ↓', 'nosen ner och upp'], ['← →', 'rolla'], ['Z X', 'sidroder'], ['Shift / Ctrl', 'mer och mindre gas'], ['Mellanslag', 'broms på marken']]],
+  ['Landa', 'Dra av gasen och kom in under 160 km/h med plana vingar och nosen i våg. Bromsa med mellanslag när hjulen har tagit mark.'],
   ['Kamera och vy', [['C', 'byt kamera'], ['Tab', 'instrument'], ['F', 'fotoläge'], ['K', 'karta']]],
   ['Värld', [['T', 'spola fram en timme'], ['Y', 'byt väder'], ['R', 'backa fem sekunder']]],
   ['Ljud och övrigt', [['M', 'allt ljud av och på'], ['U', 'musik'], ['V', 'variometer'], ['I', 'vänd höjdrodret'], ['H', 'hjälpraden'], ['Esc', 'paus']]],
 ];
+const groupHtml = ([title, rows]) => `<h4>${title}</h4>` + (typeof rows === 'string'
+  ? `<p>${rows}</p>`
+  : `<dl>${rows.map(([k, v]) => `<dt>${keysHtml(k)}</dt><dd>${v}</dd>`).join('')}</dl>`);
 
 const keysHtml = (k) => k.split(' / ').map((part) => part.split(' ').map((x) => `<kbd>${x}</kbd>`).join(' ')).join(' / ');
 
@@ -35,7 +40,7 @@ export function createMenu(actions) {
     </nav>
     <section class="controls">
       <h3>Kontroller</h3>
-      ${CONTROLS.map(([title, rows]) => `<h4>${title}</h4><dl>${rows.map(([k, v]) => `<dt>${keysHtml(k)}</dt><dd>${v}</dd>`).join('')}</dl>`).join('')}
+      ${CONTROLS.map(groupHtml).join('')}
     </section>`;
   document.body.appendChild(root);
 
@@ -54,10 +59,23 @@ export function createMenu(actions) {
 
   // Efter ett val fälls menyn in direkt och öppnas igen först när pekaren lämnat och kommit tillbaka
   function close() {
-    root.classList.remove('show-controls');
+    root.classList.remove('show-controls', 'open');
     root.classList.add('closing');
   }
-  root.addEventListener('mouseleave', () => root.classList.remove('show-controls', 'closing'));
+  // Fönstret når inte alltid ut till skärmkanten. Lämnar pekaren fönstret åt vänster
+  // har den nått kanten, och då står menyn öppen tills pekaren är tillbaka i fönstret.
+  const wentLeft = (e) => e.relatedTarget === null && e.clientX <= 1;
+  root.addEventListener('mouseleave', (e) => {
+    root.classList.remove('closing');
+    if (!wentLeft(e)) root.classList.remove('show-controls');
+  });
+  document.documentElement.addEventListener('mouseleave', (e) => { if (wentLeft(e)) root.classList.add('open'); });
+  addEventListener('mousemove', (e) => {
+    if (!root.classList.contains('open')) return;
+    root.classList.remove('open');
+    if (!root.contains(e.target)) root.classList.remove('show-controls');
+  });
+  addEventListener('blur', () => root.classList.remove('open', 'show-controls'));
 
   return {
     setPaused(p) {

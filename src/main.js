@@ -24,6 +24,7 @@ import { GameMap } from './map.js';
 import { PhotoMode } from './photo.js';
 import { createMenu } from './menu.js';
 import { createTouch } from './touch.js';
+import { createApproach } from './landingHud.js';
 import { Rings } from './rings.js';
 import { Tricks } from './tricks.js';
 import { TreeClipper } from './treeClip.js';
@@ -86,6 +87,7 @@ const chase = new ChaseCamera(camera);
 const input = new Input();
 const sound = new Sound();
 const touch = MOBILE ? createTouch({ input, getThrottle: () => flight.throttle, toast: (t, ms) => toast(t, ms) }) : null;
+const approach = createApproach();
 const trails = [new Trail(world), new Trail(world)];
 const particles = new Particles(world, 3200);
 const weather = new Weather(scene, world);
@@ -157,6 +159,19 @@ function rebase(force = false) {
   world.position.set(-origin.x, 0, -origin.z);
   streamer.setOrigin(origin.x, origin.z);
 }
+
+// Varför en landning slutade i krasch. Texten står kvar en stund efter omstarten.
+const LANDING_WHY = {
+  slope: 'Marken lutar för mycket',
+  bank: 'Vingarna var inte plana',
+  noseLow: 'Nosen pekade nedåt',
+  noseHigh: 'Nosen pekade för högt',
+  steep: 'För brant inflygning',
+  fast: 'För hög fart · landa under 160 km/h',
+  slow: 'För låg fart',
+};
+let crashWhy = false;
+let brakeHint = MOBILE ? -1 : 0; // sekunder kvar till tipset om bromsen, −1 när det är förbrukat
 
 let showHud = false;
 let started = false;
@@ -256,18 +271,28 @@ function effects(dt) {
 
   airEffects(dt);
 
+  // Första landningen: rullar planet vidare utan broms kommer ett tips
+  if (brakeHint > 0) {
+    if (input.brake) brakeHint = -1; // hittade bromsen själv
+    else if (!flight.onGround || speed < 10) brakeHint = 0; // lyfte igen eller stannade: nytt försök vid nästa landning
+    else if ((brakeHint -= dt) <= 0) { brakeHint = -1; toast('Mellanslag bromsar', 2800); }
+  }
+
   for (const e of flight.events) {
     if (e.type === 'touchdown') {
-      sound.thump(e.soft ? 0.5 : 1);
-      for (let i = 0; i < 14; i++) {
+      sound.thump(e.soft ? 0.5 : e.hard ? 1.5 : 1);
+      if (e.hard) chase.shake = Math.min(1, chase.shake + 0.6);
+      if (e.airTime > 3 && brakeHint === 0) brakeHint = 2.2;
+      for (let i = 0; i < (e.hard ? 26 : 14); i++) {
         const p = flight.pos.clone(); p.y -= 1.6;
         particles.emit(p, new THREE.Vector3((Math.random() - 0.5) * 10, 1 + Math.random() * 3, (Math.random() - 0.5) * 10),
           { color: '#e2bf92', alpha: 0.5, size: 3, grow: 10, life: 2.5 });
       }
-      if (e.airTime > 3 && !discovery.landed(flight, e.solid)) toast(e.solid ? 'Precisionslandning' : (e.soft ? 'Mjuk landning' : 'Landad'), 1800);
+      if (e.airTime > 3 && !discovery.landed(flight, e.solid)) toast(e.solid ? 'Precisionslandning' : (e.soft ? 'Mjuk landning' : e.hard ? 'Hård landning' : 'Landad'), 1800);
     }
     if (e.type === 'crash') {
       sound.thump(1.6);
+      if (LANDING_WHY[e.why]) { toast(LANDING_WHY[e.why], 3400); crashWhy = true; }
       const water = e.kind === 'water';
       for (let i = 0; i < 60; i++) {
         particles.emit(e.where, new THREE.Vector3((Math.random() - 0.5) * 24, Math.random() * 14, (Math.random() - 0.5) * 24).addScaledVector(flight.vel, 0.2),
@@ -383,7 +408,8 @@ function simulate(dt) {
       flight.crashed = false;
       flight._restored = false;
       $('fade').style.opacity = 0;
-      toast('Igen', 1200);
+      if (!crashWhy) toast('Igen', 1200);
+      crashWhy = false;
     }
   } else if (window.VIDA?.cruise) {
     // Testautopilot: rak linje i hög fart för att prova strömningen
@@ -445,6 +471,7 @@ function simulate(dt) {
     const hr = env.state.hour;
     $('hud-time').textContent = `${String(Math.floor(hr)).padStart(2, '0')}.${String(Math.floor((hr % 1) * 60)).padStart(2, '0')}`;
   }
+  approach.update(dt, flight, crashT > 0);
   input.endFrame();
 }
 
@@ -511,7 +538,7 @@ async function boot() {
 
 // Felsökningskrok: stega simuleringen manuellt i en dold förhandsvisning
 window.VIDA = {
-  flight, input, chase, camera, scene, renderer, streamer, origin, particles, wind, env, weather, music, birds, discovery, gameMap, photo, sound, rings, tricks, treeClip,
+  flight, input, chase, camera, scene, renderer, streamer, origin, particles, wind, env, weather, music, birds, discovery, gameMap, photo, sound, rings, tricks, treeClip, approach,
   drive(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) simulate(dt); renderer.shadowMap.needsUpdate = true; composer.render(); return { pos: flight.pos.toArray().map(Math.round), v: Math.round(flight.airspeed), agl: Math.round(flight.agl), crashed: crashT > 0 }; },
   place(x, z, agl = 5, heading = 0, speed = 30, throttle = 0.1) {
     flight.reset({ x, z, y: Math.max(height(x, z), WATER_LEVEL) + 1.75 + agl, heading, speed });
@@ -535,7 +562,7 @@ window.VIDA = {
     flight.vel.set(0, 0, -1).applyQuaternion(flight.quat).multiplyScalar(55);
     chase.mode = 0; chase.ready = false;
     env.state.hour = hour; env.state.speed = 0;
-    for (const id of ['loading', 'help', 'intro', 'place', 'toast', 'score', 'tricks']) $(id).style.display = 'none';
+    for (const id of ['loading', 'help', 'intro', 'place', 'toast', 'score', 'tricks', 'approach']) $(id).style.display = 'none';
     this.drive(40);
   },
   key(code, on = true) { on ? input.down.add(code) : input.down.delete(code); },

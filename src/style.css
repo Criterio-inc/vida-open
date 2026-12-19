@@ -83,10 +83,11 @@ body.photo #hud, body.photo #help, body.photo #place { opacity: 0 !important; }
   transition: opacity .3s ease, width .3s ease;
 }
 #menu .edge span { width: 2px; height: 2px; border-radius: 50%; background: rgba(70, 40, 20, .65); }
-#menu:hover .edge { opacity: 0; }
-/* Hela menybredden räknas som hovring direkt, även medan panelen glider fram */
-#menu:hover { width: 224px; }
-#menu.show-controls:hover { width: 544px; }
+#menu:is(:hover, .open) .edge { opacity: 0; }
+/* Hela menybredden räknas som hovring direkt, även medan panelen glider fram.
+   .open sätts när pekaren lämnat fönstret åt vänster, mot skärmkanten. */
+#menu:is(:hover, .open) { width: 224px; }
+#menu.show-controls:is(:hover, .open) { width: 544px; }
 #menu.closing:hover { width: 18px; }
 #menu .panel {
   position: absolute; left: 0; top: 0; bottom: 0; width: 224px; padding: 30px 14px 24px;
@@ -96,7 +97,7 @@ body.photo #hud, body.photo #help, body.photo #place { opacity: 0 !important; }
   box-shadow: 8px 0 40px rgba(30, 15, 5, .25);
   transform: translateX(-102%); transition: transform .38s cubic-bezier(.2, .8, .2, 1);
 }
-#menu:hover .panel { transform: none; }
+#menu:is(:hover, .open) .panel { transform: none; }
 #menu.closing .panel, #menu.closing .controls { transform: translateX(-102%) !important; opacity: 0 !important; }
 #menu .brand { font-size: 17px; font-weight: 200; letter-spacing: .45em; margin: 0 0 26px 14px; opacity: .85; }
 #menu button {
@@ -116,16 +117,87 @@ body.photo #hud, body.photo #help, body.photo #place { opacity: 0 !important; }
   opacity: 0; pointer-events: none; transform: translate(-16px, -50%);
   transition: opacity .3s ease, transform .3s ease;
 }
-#menu.show-controls:hover .controls { opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
+#menu.show-controls:is(:hover, .open) .controls { opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
 #menu .controls h3 { font-size: 13px; font-weight: 500; letter-spacing: .3em; text-transform: uppercase; opacity: .8; margin-bottom: 6px; }
 #menu .controls h4 { font-size: 11px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; opacity: .55; margin: 16px 0 6px; }
 #menu .controls dl { display: grid; grid-template-columns: 116px 1fr; gap: 7px 14px; align-items: center; font-size: 13.5px; }
 #menu .controls dd { opacity: .9; }
+#menu .controls p { font-size: 13.5px; line-height: 1.55; opacity: .9; }
+/* Hjälpraden från starten kommer tillbaka så länge menyn är framme */
+body:has(#menu:is(:hover, .open):not(.closing, .show-controls)) #help { opacity: 1; transition-duration: .35s; }
 #menu kbd {
   display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6px; text-align: center;
   font: 500 12px/1.4 "Avenir Next", system-ui, sans-serif; color: #fff7ec;
   background: rgba(255, 244, 228, .14); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .25);
 }
+
+/* Landningsmätarna: fart till vänster och höjd till höger om planet, genomskinligt i bilden */
+#approach {
+  position: fixed; left: 50%; top: 50%; width: min(540px, 60vw); height: min(250px, 34vh);
+  transform: translate(-50%, -44%); pointer-events: none; z-index: 4;
+  color: #fff7ec; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px rgba(60, 30, 10, .85), 0 1px 10px rgba(60, 30, 10, .65);
+  /* Mitt på dagen är sanden nästan vit: mörk kantlinje och mörka plattor håller mätarna läsliga */
+  --edge: 0 0 0 1px rgba(74, 42, 26, .32);
+  --plate: rgba(74, 42, 26, .46);
+  opacity: 0; transition: opacity .9s ease;
+}
+#approach.show { opacity: .92; transition: opacity .5s ease; }
+body.photo #approach, body:has(#map.open) #approach, body:has(#farewell.show) #approach { opacity: 0; }
+#approach .tape {
+  position: absolute; top: 0; bottom: 0; width: 2px; border-radius: 2px;
+  background: rgba(255, 247, 236, .8); box-shadow: var(--edge), 0 0 10px rgba(60, 30, 10, .4);
+}
+#approach .speed { left: 0; }
+#approach .alt { right: 0; }
+/* Marken: höjdmätarens visare sjunker mot strecket längst ner */
+#approach .alt::after {
+  content: ''; position: absolute; left: -13px; bottom: -1px; width: 28px; height: 2px; border-radius: 2px;
+  background: rgba(255, 247, 236, .9); box-shadow: var(--edge), 0 0 10px rgba(60, 30, 10, .3);
+}
+#approach .cap {
+  position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%);
+  font-size: 10px; letter-spacing: .28em; padding-left: .28em; text-transform: uppercase; opacity: .95;
+}
+/* Bandet att hålla farten inom */
+#approach .band {
+  position: absolute; left: -5px; width: 12px; border-radius: 6px;
+  background: rgba(255, 247, 236, .16); border: 1px solid rgba(255, 247, 236, .6); box-shadow: var(--edge);
+  transition: background .3s ease, border-color .3s ease;
+}
+#approach .speed.ok .band { background: rgba(255, 247, 236, .42); border-color: rgba(255, 247, 236, .9); }
+#approach .band em { position: absolute; left: 20px; font-style: normal; font-size: 10px; letter-spacing: .08em; opacity: .95; }
+#approach .band .hi { top: -6px; }
+#approach .band .lo { bottom: -6px; }
+#approach .mark {
+  position: absolute; bottom: calc(var(--p, 0) * 100%); transform: translateY(50%);
+  display: flex; align-items: baseline; gap: 5px; white-space: nowrap;
+  padding: 0 9px; border-radius: 9px; background: var(--plate); text-shadow: none; transition: background .3s ease;
+}
+#approach .speed .mark { right: 18px; }
+#approach .alt .mark { left: 18px; }
+/* Visarens streck in mot skalan */
+#approach .mark::before {
+  content: ''; position: absolute; top: 50%; width: 14px; height: 2px; margin-top: -1px; border-radius: 2px;
+  background: currentColor; box-shadow: var(--edge), 0 0 8px rgba(60, 30, 10, .35);
+}
+#approach .speed .mark::before { right: -18px; }
+#approach .alt .mark::before { left: -18px; }
+#approach .mark b { font-size: 26px; font-weight: 300; }
+#approach .mark small { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
+#approach .mark i {
+  position: absolute; left: 0; top: calc(100% + 4px); padding: 1px 9px; border-radius: 8px; background: var(--plate);
+  font-style: normal; font-size: 12px; letter-spacing: .06em; transition: background .3s ease;
+}
+#approach .mark i:empty { display: none; }
+/* Utanför gränserna: ljus text på tegelröd platta, den syns mot både sand och himmel */
+#approach .warn, #approach .warn i { background: rgba(190, 70, 44, .82); text-shadow: none; }
+#approach .warn::before { background: rgb(205, 84, 56); }
+#approach .advice { position: absolute; left: 0; right: 0; top: calc(100% + 22px); text-align: center; }
+#approach .advice span {
+  display: inline-block; padding: 6px 14px 6px 17px; border-radius: 14px; background: rgba(190, 70, 44, .82);
+  font-size: 12px; letter-spacing: .24em; text-transform: uppercase; text-shadow: none;
+}
+body.touch #approach { width: min(440px, 52vw); height: min(200px, 40vh); }
 
 /* Avslutsskärm (webbversionen kan inte stänga fliken) */
 #farewell {

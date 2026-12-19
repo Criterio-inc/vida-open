@@ -1,6 +1,6 @@
 [package]
 name = "vida"
-version = "1.0.0"
+version = "1.1.0"
 description = "Vida: lugn och utmanande flygning"
 authors = ["Pär Levander"]
 edition = "2021"

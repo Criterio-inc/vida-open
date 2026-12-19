@@ -3,6 +3,7 @@
 // Lokala axlar: höger +X, upp +Y, nos -Z.
 import * as THREE from 'three';
 import { height, WATER_LEVEL } from '../world/heightfield.js';
+import { judgeTouchdown, hullReason } from './landing.js';
 
 const RHO = 1.225, S = 16, MASS = 1050, G = 9.81;
 const CL0 = 0.25, CLA = 5.0, STALL = 0.27, CD0 = 0.028, K = 0.045;
@@ -138,7 +139,9 @@ export class Flight {
 
     if (isStall && !this.onGround) {
       if (!this.wingDrop) this.wingDrop = Math.random() < 0.5 ? -1 : 1;
-      tRoll += this.wingDrop * 1.2 * this.stalled;
+      // Alldeles över marken sjunker planet rakt igenom i stället för att tappa en vinge,
+      // annars slutar varje försök att flyta ut med en vingspets i sanden
+      tRoll += this.wingDrop * 1.2 * this.stalled * THREE.MathUtils.clamp((this.agl - 3) / 7, 0, 1);
       tPitch -= 0.7 * this.stalled;
     } else this.wingDrop = 0;
 
@@ -185,13 +188,16 @@ export class Flight {
 
     // Skrovpunkter mot terräng och byggnader (nos, vingspetsar, stjärt)
     this.axes();
-    const pts = [[0, 0, -4.2], [-5.3, 1, -1], [5.3, 1, -1], [0, 1.6, 4.2]];
-    for (const [x, y, z] of pts) {
+    const pts = [[0, 0, -4.2, 'nose'], [-5.3, 1, -1, 'wing'], [5.3, 1, -1, 'wing'], [0, 1.6, 4.2, 'tail']];
+    for (const [x, y, z, part] of pts) {
       const w = new THREE.Vector3(x, y, z).applyQuaternion(this.quat).add(this.pos);
       const th = height(w.x, w.z);
       const h = Math.max(th, WATER_LEVEL);
       if (w.y < h + 0.15 && !(this.onGround && y >= 0 && Math.abs(x) < 1) && !(surf.solid && this.onGround)) {
-        return this.crash(th < WATER_LEVEL ? 'water' : 'terrain', w);
+        if (th < WATER_LEVEL) return this.crash('water', w);
+        // Tog skrovet i marken under en landning får spelaren veta vad som var fel
+        const landing = !this.onGround && this.agl < 2.5;
+        return this.crash('terrain', w, landing ? hullReason(part, { speed: this.airspeed, sink: -this.vel.y, bank: this.bank, pitch: this.pitchAngle, stalled: this.stalled }) : undefined);
       }
       if (this.solids && this.solids.inside(w.x, w.y, w.z) && !(this.onGround && y >= 0 && Math.abs(x) < 1)) {
         return this.crash('building', w);
@@ -202,15 +208,14 @@ export class Flight {
       if (water) return this.crash('water', this.pos.clone());
       if (!this.onGround) {
         const vy = this.vel.y;
-        const bank = Math.abs(this.bank), pitch = this.pitchAngle;
         const e = 2.2, S = (x, z) => this.surface(x, z, below).y;
         const slope = Math.hypot(S(this.pos.x + e, this.pos.z) - S(this.pos.x - e, this.pos.z),
           S(this.pos.x, this.pos.z + e) - S(this.pos.x, this.pos.z - e)) / (2 * e);
-        if (vy < -4.2 || bank > 0.35 || pitch < -0.14 || pitch > 0.4 || slope > 0.32) {
-          return this.crash(surf.solid ? 'building' : 'terrain', this.pos.clone());
-        }
+        // Reglerna för när hjulen får ta mark står i landing.js
+        const verdict = judgeTouchdown({ speed: this.airspeed, sink: -vy, bank: this.bank, pitch: this.pitchAngle, slope, stalled: this.stalled });
+        if (!verdict.ok) return this.crash(surf.solid ? 'building' : 'terrain', this.pos.clone(), verdict.reason);
         this.onGround = true;
-        this.events.push({ type: 'touchdown', soft: vy > -1.5, vy, airTime: this.airTime, solid: surf.solid });
+        this.events.push({ type: 'touchdown', soft: verdict.grade === 'soft', hard: verdict.grade === 'hard', vy, speed: this.airspeed, airTime: this.airTime, solid: surf.solid });
       }
       this.pos.y = ground + GEAR;
       if (this.vel.y < 0) this.vel.y = 0;
@@ -251,8 +256,9 @@ export class Flight {
     }
   }
 
-  crash(kind, where) {
-    this.events.push({ type: 'crash', kind, where });
+  // why: skälet när en landning misslyckades (se landing.js), annars tomt
+  crash(kind, where, why) {
+    this.events.push({ type: 'crash', kind, where, why });
     this.crashed = true;
   }
 }
