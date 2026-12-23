@@ -1,9 +1,9 @@
-// Vidas plan: dubbeldäckare med stjärnmotor, öppen sittbrunn och pilot med halsduk.
+// Vidvinges plan: dubbeldäckare med stjärnmotor, öppen sittbrunn och pilot med halsduk.
 // Nosen pekar mot -Z. Skevroder, höjdroder och sidroder följer styrningen.
 import * as THREE from 'three';
 import { Builder, COL, hull, mat, paint, strut, wing, wingPaint } from './parts.js';
 
-// color: planets kulör. Vidas eget är rött, rivalens blått.
+// color: planets kulör. Vidvinges eget är rött, rivalens blått.
 export function createPlaneModel(color = COL.red) {
   const own = COL.red;
   COL.red = color;

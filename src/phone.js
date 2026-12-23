@@ -1,4 +1,4 @@
-// Det som gör Vida till en app på telefonen: skärmen hålls tänd under flygningen,
+// Det som gör Vidvinge till en app på telefonen: skärmen hålls tänd under flygningen,
 // och spelet pausar och tystnar när man lämnar det.
 const invoke = (cmd, args) => window.__TAURI_INTERNALS__?.invoke(cmd, args).catch(() => {});
 let lock = null;

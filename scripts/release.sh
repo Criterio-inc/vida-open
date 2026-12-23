@@ -1,5 +1,5 @@
 #!/bin/bash
-# Bygger, signerar och notariserar Vida som Mac-app. Resultatet är en
+# Bygger, signerar och notariserar Vidvinge som Mac-app. Resultatet är en
 # skivavbild som startar utan Gatekeeper-varning på Intel och Apple Silicon.
 #   1. Developer ID Application-certifikat i nyckelringen (väljs med hash,
 #      eftersom «Á» i namnet ger «no identity found» i codesign)
@@ -12,7 +12,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-APPNAMN="Vida"
+APPNAMN="Vidvinge"
 BINAR="vida"
 PROFILE="${NOTARY_PROFILE:-critero-notary}"
 fail() { echo "FEL: $1" >&2; exit 1; }

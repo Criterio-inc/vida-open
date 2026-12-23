@@ -33,7 +33,7 @@ export function createMenu(actions) {
   root.innerHTML = `
     <div class="edge"><span></span><span></span><span></span></div>
     <nav class="panel">
-      <div class="brand">VIDA</div>
+      <div class="brand">VIDVINGE</div>
       <button data-a="pause">${svg('pause', true)}<span>Paus</span></button>
       <button data-a="map">${svg('map')}<span>Karta</span></button>
       <button data-a="home">${svg('home')}<span>Till hemmabasen</span></button>

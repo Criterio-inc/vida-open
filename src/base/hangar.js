@@ -45,7 +45,7 @@ function signPaint() {
     g.strokeStyle = COL.cream; g.lineWidth = 6; g.strokeRect(16, 16, w - 32, h - 32);
     g.fillStyle = COL.cream; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '500 118px "Avenir Next", "Helvetica Neue", sans-serif';
-    [...'VIDA'].forEach((c, i) => g.fillText(c, w * (0.2 + i * 0.2), h * 0.54));
+    [...'VIDVINGE'].forEach((c, i) => g.fillText(c, w * (0.115 + i * 0.11), h * 0.54));
   });
 }
 

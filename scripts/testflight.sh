@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Bygger Vida för App Store. Laddar bara upp när --ladda-upp står med, och det
+# Bygger Vidvinge för App Store. Laddar bara upp när --ladda-upp står med, och det
 # kräver Pärs ja varje gång. Byggnumret (CFBundleVersion i
 # src-tauri/gen/apple/project.yml) höjs före varje uppladdning.
 #   ./scripts/testflight.sh              bygg och exportera .ipa lokalt
@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 APPLE=src-tauri/gen/apple
 UT=$APPLE/build/testflight
-ARKIV=$UT/Vida.xcarchive
+ARKIV=$UT/Vidvinge.xcarchive
 [ -z "${VITE_MATNING:-}" ] || { echo "Mätbygget får inte till TestFlight"; exit 1; }
 rm -rf $UT && mkdir -p $UT
 npm test | grep -E "^ℹ (pass|fail)"
@@ -23,7 +23,7 @@ cp src-tauri/target/aarch64-apple-ios/release/libvida_lib.a $APPLE/Externals/arm
 xcodebuild -project $APPLE/vida.xcodeproj -scheme vida_iOS -configuration release \
   -destination "generic/platform=iOS" -archivePath $ARKIV \
   -allowProvisioningUpdates RUST_KLAR=1 -quiet archive
-I=$ARKIV/Products/Applications/Vida.app/Info.plist
+I=$ARKIV/Products/Applications/Vidvinge.app/Info.plist
 echo "Arkiv: $(plutil -extract CFBundleShortVersionString raw $I) ($(plutil -extract CFBundleVersion raw $I))"
 MAL=export; [ "${1:-}" = "--ladda-upp" ] && MAL=upload
 cat > $UT/export.plist <<PL

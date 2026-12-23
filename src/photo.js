@@ -70,7 +70,7 @@ export class PhotoMode {
       if (!blob) return;
       const d = new Date();
       const pad = (n) => String(n).padStart(2, '0');
-      const name = `vida-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+      const name = `vidvinge-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
       // På telefonen kommer delningsrutan upp, med Spara bild
       const file = new File([blob], name, { type: 'image/png' });
       if (MOBILE && navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file] }).catch(() => {}); return; }

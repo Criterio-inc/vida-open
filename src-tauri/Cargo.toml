@@ -1,7 +1,7 @@
 [package]
 name = "vida"
-version = "1.2.0"
-description = "Vida: lugn och utmanande flygning"
+version = "1.3.0"
+description = "Vidvinge: lugn och utmanande flygning"
 authors = ["Pär Levander"]
 edition = "2021"
 rust-version = "1.77.2"
@@ -27,5 +27,6 @@ strip = false
 # iOS: håll skärmen tänd under flygningen och läs telefonens värmeläge
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6"
+block2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder"] }

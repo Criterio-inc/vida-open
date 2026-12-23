@@ -10,7 +10,7 @@ configs:
 settingGroups:
   app:
     base:
-      PRODUCT_NAME: Vida
+      PRODUCT_NAME: Vidvinge
       PRODUCT_BUNDLE_IDENTIFIER: se.criteroconsulting.vida
       DEVELOPMENT_TEAM: WL6ZD4WW5B
 targetTemplates:
@@ -54,13 +54,13 @@ targets:
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
         UIViewControllerBasedStatusBarAppearance: false
-        CFBundleDisplayName: Vida
+        CFBundleDisplayName: Vidvinge
         CFBundleDevelopmentRegion: sv
         ITSAppUsesNonExemptEncryption: false
-        NSMotionUsageDescription: Vida känner av hur du lutar telefonen, så att du kan styra planet.
-        NSPhotoLibraryAddUsageDescription: Vida sparar bilderna du tar i fotoläget bland dina bilder.
-        CFBundleShortVersionString: 1.2.0
-        CFBundleVersion: "1"
+        NSMotionUsageDescription: Vidvinge känner av hur du lutar telefonen, så att du kan styra planet.
+        NSPhotoLibraryAddUsageDescription: Vidvinge sparar bilderna du tar i fotoläget bland dina bilder.
+        CFBundleShortVersionString: 1.3.0
+        CFBundleVersion: "3"
     entitlements:
       path: vida_iOS/vida_iOS.entitlements
     scheme:

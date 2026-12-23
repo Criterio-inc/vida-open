@@ -156,7 +156,8 @@ export function createTouch({ input, getThrottle, toast }) {
           if (store()) await setTilt(true);
           root.hidden = false;
           showThrottle(getThrottle());
-          document.documentElement.requestFullscreen?.().catch(() => {});
+          // Appen fyller redan skärmen. Där skulle iOS visa en text med den interna adressen, tauri://localhost.
+          if (!window.__TAURI_INTERNALS__) document.documentElement.requestFullscreen?.().catch(() => {});
           resolve();
         };
         el.addEventListener('click', go);

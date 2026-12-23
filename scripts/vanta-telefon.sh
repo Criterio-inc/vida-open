@@ -3,7 +3,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 TELEFON=${TELEFON:-$(cat docs/telefon-id.txt)}
-APP=src-tauri/gen/apple/build/telefon/Build/Products/release-iphoneos/Vida.app
+APP=src-tauri/gen/apple/build/telefon/Build/Products/release-iphoneos/Vidvinge.app
 for i in {1..180}; do
   if xcrun devicectl device info lockState --device "$TELEFON" 2>/dev/null | grep -q "passcodeRequired: false"; then
     if xcrun devicectl device install app --device "$TELEFON" $APP 2>&1 | tail -6 && [ ${pipestatus[1]} -eq 0 ]; then
