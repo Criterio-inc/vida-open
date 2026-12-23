@@ -1,5 +1,6 @@
 // Stadens byggstenar: hus med fönster, tak, skrov, kupoler, spiror och lampor.
 import * as THREE from 'three';
+import { matt, addSky } from '../matt.js';
 
 // ---------- Stadens byggstenar ----------
 function roofGeometry() {
@@ -35,8 +36,9 @@ function hullGeometry() {
 }
 
 function buildingMaterial(night) {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.02 });
+  const mat = matt({ roughness: 0.82, metalness: 0.02 });
   mat.onBeforeCompile = (sh) => {
+    addSky(sh);
     sh.uniforms.uNight = night;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBLocal;\nvarying vec3 vBNormal;')
@@ -77,7 +79,7 @@ totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.38), vec3(0.85, 0.9, 1.0), step(0
 
 export function createTownAssets(night) {
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
+  const std = (o) => matt({ roughness: 0.85, ...o });
   return {
     wall: { geo: box, mat: buildingMaterial(night), shadow: true },
     roof: { geo: roofGeometry(), mat: std({ flatShading: true, roughness: 0.75, side: THREE.DoubleSide }), shadow: true },
@@ -86,6 +88,6 @@ export function createTownAssets(night) {
     dome: { geo: new THREE.SphereGeometry(0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1), mat: std({ roughness: 0.6 }), shadow: true },
     spire: { geo: new THREE.ConeGeometry(0.5, 1, 8).translate(0, 0.5, 0), mat: std({ flatShading: true }), shadow: true },
     cyl: { geo: new THREE.CylinderGeometry(0.45, 0.5, 1, 16).translate(0, 0.5, 0), mat: std({ roughness: 0.6 }), shadow: true },
-    lamp: { geo: new THREE.CylinderGeometry(0.5, 0.5, 1, 12).translate(0, 0.5, 0), mat: new THREE.MeshStandardMaterial({ emissive: '#ffcc66', emissiveIntensity: 1.6, color: '#ffeecc' }), shadow: false },
+    lamp: { geo: new THREE.CylinderGeometry(0.5, 0.5, 1, 12).translate(0, 0.5, 0), mat: matt({ emissive: '#ffcc66', emissiveIntensity: 1.6, color: '#ffeecc' }), shadow: false },
   };
 }

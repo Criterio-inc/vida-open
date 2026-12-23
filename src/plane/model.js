@@ -1,121 +1,77 @@
-// Ett litet högvingat propellerplan i rött och vitt. Nosen pekar mot -Z.
+// Vidas plan: dubbeldäckare med stjärnmotor, öppen sittbrunn och pilot med halsduk.
+// Nosen pekar mot -Z. Skevroder, höjdroder och sidroder följer styrningen.
 import * as THREE from 'three';
+import { Builder, COL, hull, mat, paint, strut, wing, wingPaint } from './parts.js';
 
-export function createPlaneModel() {
-  const root = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: '#f3efe7', roughness: 0.45, metalness: 0.05 });
-  const red = new THREE.MeshStandardMaterial({ color: '#c62e26', roughness: 0.4, metalness: 0.05 });
-  const dark = new THREE.MeshStandardMaterial({ color: '#2b2a2c', roughness: 0.6 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#3d5a6e', roughness: 0.05, metalness: 0.6 });
+// color: planets kulör. Vidas eget är rött, rivalens blått.
+export function createPlaneModel(color = COL.red) {
+  const own = COL.red;
+  COL.red = color;
+  try { return build(); } finally { COL.red = own; }
+}
 
-  const add = (geo, mat, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    root.add(m);
-    return m;
-  };
+function build() {
+  const b = new Builder();
+  const red = mat(COL.red, 0.35), cream = mat(COL.cream, 0.4), dark = mat(COL.dark, 0.6), metal = mat('#a9a39b', 0.35, 0.7);
+  const wire = mat('#6d6862', 0.4, 0.6), wood = mat('#8a5a33', 0.5);
+  const h = hull([
+    [-2.75, 0.62, 0.52, -0.68, 2.1], [-2.0, 0.64, 0.56, -0.72, 2.3], [-1.0, 0.62, 0.58, -0.72, 2.4], [0.2, 0.56, 0.60, -0.62, 2.4], [0.95, 0.50, 0.66, -0.5, 2.3],
+    [2.2, 0.34, 0.50, -0.26, 2.1], [3.7, 0.14, 0.42, 0.02, 2], [4.35, 0.04, 0.36, 0.16, 2],
+  ]);
+  const map = paint(2048, 1024, (g, W, H) => {
+    g.fillStyle = COL.red; g.fillRect(0, 0, W, H);
+    // Gräddvit pil längs sidan
+    h.fill(g, COL.cream, -2.75, 4.35, (z) => -0.16 + (z + 2.75) * 0.045, (z) => 0.2 + (z + 2.75) * 0.012);
+    h.fill(g, COL.cream, -2.75, -2.55, -9, null);
+    for (const z of [-2.0, -1.1, 1.3, 2.2, 3.1]) h.seam(g, z, 'rgba(50,20,15,.35)');
+  });
+  b.add(h.geo, new THREE.MeshStandardMaterial({ map, roughness: 0.36, metalness: 0.05 }));
 
-  // Flygkropp: en avsmalnande låda via skalade vertexar
-  const body = new THREE.BoxGeometry(1.25, 1.35, 7.4, 1, 1, 6);
-  const p = body.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const z = p.getZ(i);
-    const t = (z + 3.7) / 7.4; // 0 i nosen, 1 i stjärten
-    const narrow = t < 0.45 ? 1 : 1 - (t - 0.45) * 1.25;
-    p.setX(i, p.getX(i) * Math.max(0.28, narrow));
-    let y = p.getY(i) * Math.max(0.35, narrow);
-    if (t > 0.45 && p.getY(i) < 0) y += (t - 0.45) * 0.9; // stjärten lyfts
-    if (t < 0.12 && p.getY(i) > 0) y -= (0.12 - t) * 2.2; // motorkåpan sluttar
-    p.setY(i, y);
-  }
-  body.computeVertexNormals();
-  add(body, white, 0, 0, 0.6);
+  // Stjärnmotor bakom en smal ringkåpa
+  b.radial(-3.05, -0.08, 0.72, 9, metal, dark);
+  const cowl = new THREE.LatheGeometry([[0.7, -0.32], [0.78, -0.36], [0.85, -0.25], [0.86, 0.1], [0.8, 0.34], [0.76, 0.33], [0.79, 0.05], [0.76, -0.24], [0.7, -0.32]].map(([x, y]) => new THREE.Vector2(x, y)), 48).rotateX(Math.PI / 2);
+  b.add(cowl, mat(COL.red, 0.35, 0.05, { side: THREE.DoubleSide }), 0, -0.08, -3.05);
+  b.propeller(-3.6, -0.08, 1.25, wood, mat('#f0c469', 0.4), metal, 0.17);
 
-  // Rött band längs sidan
-  const stripe = new THREE.BoxGeometry(1.28, 0.22, 4.6);
-  add(stripe, red, 0, -0.12, 0.1);
+  // Sittbrunn med läderkant, vindruta och pilot
+  b.add(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 28).scale(1, 1, 1.25), mat('#1d1613', 0.9), 0, 0.61, 0.55);
+  b.add(new THREE.TorusGeometry(0.36, 0.055, 10, 32).rotateX(Math.PI / 2).scale(1, 1, 1.25), mat(COL.leather, 0.7), 0, 0.635, 0.55);
+  b.add(new THREE.CylinderGeometry(0.36, 0.42, 0.34, 20, 1, true, Math.PI * 0.68, Math.PI * 0.64), mat('#cfe3ea', 0.08, 0.1, { transparent: true, opacity: 0.45, side: THREE.DoubleSide }), 0, 0.8, 0.2);
+  b.pilot(1.05, 0.6, COL.cream);
+  b.add(new THREE.SphereGeometry(0.3, 20, 12).scale(0.75, 0.62, 2.3), red, 0, 0.6, 1.45);
 
-  // Motorkåpa
-  add(new THREE.CylinderGeometry(0.55, 0.62, 0.9, 12).rotateX(Math.PI / 2), red, 0, -0.05, -3.35);
-  add(new THREE.ConeGeometry(0.2, 0.42, 10).rotateX(-Math.PI / 2), dark, 0, -0.05, -4.0);
-
-  // Ruta
-  const cab = new THREE.BoxGeometry(1.15, 0.6, 1.5);
-  const cp = cab.attributes.position;
-  for (let i = 0; i < cp.count; i++) if (cp.getY(i) > 0 && cp.getZ(i) < 0) cp.setZ(i, cp.getZ(i) + 0.55);
-  cab.computeVertexNormals();
-  add(cab, glass, 0, 0.62, -1.5);
-
-  // Vinge (högvinge) med röda spetsar
-  add(new THREE.BoxGeometry(10.6, 0.14, 1.55), white, 0, 0.98, -1.1);
-  add(new THREE.BoxGeometry(0.9, 0.16, 1.57), red, 5.0, 0.98, -1.1);
-  add(new THREE.BoxGeometry(0.9, 0.16, 1.57), red, -5.0, 0.98, -1.1);
-  // Stöttor
+  // Vingar: den övre längre och lite framskjuten
+  const W = 9.8, topY = 1.62, lowY = -0.52, tz = -1.45, lz = -0.85;
+  const wm = (o) => new THREE.MeshStandardMaterial({ map: wingPaint({ rib: 0.12, ...o }), roughness: 0.5 });
+  const ail = [0.14, 0.36];
+  b.surface('aileron', wing({ span: W, chord: 1.4, tip: 0.96, dihedral: 0.1, thick: 0.1, round: 0.88, flap: ail }), wm({ tipAt: 0.12, stripe: 0.03, flap: ail }), 0, topY, tz);
+  b.surface('aileron', wing({ span: 8.8, chord: 1.3, tip: 0.96, dihedral: 0.22, thick: 0.1, round: 0.88, flap: ail }), wm({ tipAt: 0.12, stripe: 0.03, flap: ail }), 0, lowY, lz);
   for (const s of [1, -1]) {
-    const strut = add(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 5), white, s * 1.5, 0.2, -1.1);
-    strut.rotation.z = s * 1.05;
+    const x = s * 3.35, yt = topY + 0.06, yl = lowY + 0.18;
+    b.add(strut([x, yl, lz - 0.35], [x, yt, tz - 0.3], 0.05), cream);
+    b.add(strut([x, yl, lz + 0.35], [x, yt, tz + 0.4], 0.05), cream);
+    b.add(strut([x, yl, lz + 0.35], [x, yt, tz - 0.3], 0.03), cream);
+    b.add(strut([s * 0.42, 0.45, -1.75], [s * 0.72, topY, tz - 0.3], 0.04), cream);
+    b.add(strut([s * 0.42, 0.45, -0.75], [s * 0.72, topY, tz + 0.4], 0.04), cream);
+    for (const d of [-0.2, 0.3]) {
+      b.add(strut([s * 0.55, lowY, lz + d], [x, yt, tz + d], 0.012, 1), wire);
+      b.add(strut([s * 0.72, topY, tz + d], [x, yl, lz + d], 0.012, 1), wire);
+    }
+    // Landställ med droppformade hjulkåpor
+    b.add(strut([s * 0.42, -0.62, -1.9], [s * 0.98, -1.3, -1.65], 0.055), cream);
+    b.add(strut([s * 0.42, -0.62, -1.2], [s * 0.98, -1.3, -1.6], 0.05), cream);
+    b.wheel(s * 1.05, -1.38, -1.65, 0.37, 0.2, cream);
+    b.add(new THREE.SphereGeometry(0.4, 24, 16).scale(0.42, 0.72, 1.35), red, s * 1.05, -1.18, -1.55);
   }
+  b.add(strut([-0.98, -1.36, -1.65], [0.98, -1.36, -1.65], 0.035, 2), cream);
 
-  // Stabilisator och fena
-  add(new THREE.BoxGeometry(3.8, 0.1, 0.95), white, 0, 0.42, 3.95);
-  add(new THREE.BoxGeometry(0.8, 0.12, 0.96), red, 1.55, 0.42, 3.95);
-  add(new THREE.BoxGeometry(0.8, 0.12, 0.96), red, -1.55, 0.42, 3.95);
-  const fin = new THREE.BoxGeometry(0.1, 1.5, 1.2);
-  const fp = fin.attributes.position;
-  for (let i = 0; i < fp.count; i++) if (fp.getY(i) > 0) fp.setZ(i, fp.getZ(i) + 0.45);
-  fin.computeVertexNormals();
-  add(fin, red, 0, 1.1, 3.95);
-
-  // Landställ
-  for (const s of [1, -1]) {
-    const leg = add(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 5), dark, s * 0.85, -0.95, -0.6);
-    leg.rotation.z = s * 0.5;
-    add(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 12).rotateZ(Math.PI / 2), dark, s * 1.15, -1.45, -0.6);
-  }
-  add(new THREE.CylinderGeometry(0.05, 0.05, 0.8, 5), dark, 0, -0.85, -3.0);
-  add(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 12).rotateZ(Math.PI / 2), dark, 0, -1.3, -3.0);
-
-  // Propeller: blad + suddig skiva vid hög varv
-  const prop = new THREE.Group();
-  prop.position.set(0, -0.05, -4.05);
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.0, 0.05), dark);
-  prop.add(blade);
-  const disc = new THREE.Mesh(
-    new THREE.CircleGeometry(1.0, 24),
-    new THREE.MeshBasicMaterial({ color: '#2b2a2c', transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  prop.add(disc);
-  root.add(prop);
-
-  // Positionsljus: rött vänster, grönt höger, vitt blinkande på fenan
-  const lamp = (color, x, y, z, r = 0.12) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-    m.position.set(x, y, z);
-    root.add(m);
-    return m;
-  };
-  const navL = lamp(new THREE.Color(3, 0.15, 0.1), -5.42, 0.98, -1.1);
-  const navR = lamp(new THREE.Color(0.1, 3, 0.4), 5.42, 0.98, -1.1);
-  const strobe = lamp(new THREE.Color(4, 4, 4), 0, 1.95, 4.45, 0.1);
-  let tStrobe = 0;
-
-  // Vingspetsar (för virvelspår) i lokala koordinater
-  const tips = [new THREE.Vector3(-5.35, 0.98, -0.6), new THREE.Vector3(5.35, 0.98, -0.6)];
-
-  return {
-    root,
-    tips,
-    wheelY: -1.75, // hjulens underkant relativt planets origo
-    update(dt, rpm, night = 0) {
-      tStrobe += dt;
-      strobe.visible = (tStrobe % 1.3) < 0.07;
-      const k = 0.4 + night * 0.9;
-      navL.scale.setScalar(k); navR.scale.setScalar(k);
-      prop.rotation.z += rpm * dt * 0.9;
-      const fast = THREE.MathUtils.clamp((rpm - 18) / 25, 0, 1);
-      blade.visible = fast < 0.95;
-      disc.material.opacity = fast * 0.28;
-    },
-  };
+  // Stjärt
+  const ele = [0.05, 0.46], rud = [0.16, 0.93];
+  b.surface('elevator', wing({ span: 3.5, chord: 1.15, tip: 0.8, sweep: 0.1, thick: 0.08, round: 0.66, flap: ele }), wm({ tipAt: 0.17, ribs: 12, flap: ele }), 0, 0.3, 3.75);
+  b.surface('rudder', wing({ span: 2 * 1.45, chord: 1.45, tip: 0.75, sweep: 0.35, thick: 0.08, round: 0.5, half: true, flap: rud }), new THREE.MeshStandardMaterial({ map: wingPaint({ base: COL.red, tip: COL.cream, tipAt: 0.2, ribs: 7, rib: 0.1, flap: rud, half: true }), roughness: 0.45 }), 0, 0.25, 3.85, true);
+  b.add(strut([0, 0.0, 3.75], [0, -0.22, 4.1], 0.035, 1.6), cream);
+  b.wheel(0, -0.3, 4.15, 0.14, 0.09, cream);
+  b.lamps(W, topY + 0.1, tz, [0, 1.72, 4.35]);
+  // Sporrhjulets underkant ligger 1,31 över huvudhjulens och 5,8 bakom dem
+  return b.finish({ sit: Math.atan2(1.31, 5.8), gearZ: -1.65, eye: [0, 1.12, 0.6] });
 }

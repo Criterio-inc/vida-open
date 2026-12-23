@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { height, WATER_LEVEL } from '../world/heightfield.js';
 import { judgeTouchdown, hullReason } from './landing.js';
+import { assistRates } from './assist.js';
 
 const RHO = 1.225, S = 16, MASS = 1050, G = 9.81;
 const CL0 = 0.25, CLA = 5.0, STALL = 0.27, CD0 = 0.028, K = 0.045;
@@ -35,17 +36,21 @@ export class Flight {
     this.agl = 100;
     this.wingDrop = 0;
     this.events = [];
+    this.assist = false; // flyghjälp: spaken anger läge i stället för rörelse (telefonen)
   }
 
-  reset({ x, y, z, heading, speed = 48 }) {
-    this.pos.set(x, y, z);
+  // parked: planet står på marken y med motorn på tomgång
+  reset({ x, y, z, heading, speed = 48, parked = false }) {
+    this.pos.set(x, parked ? y + GEAR : y, z);
     this.quat.setFromEuler(_e.set(0, heading, 0, 'YXZ'));
     _fwd.set(0, 0, -1).applyQuaternion(this.quat);
     this.vel.copy(_fwd).multiplyScalar(speed);
     this.rate.set(0, 0, 0);
-    this.onGround = false;
+    this.onGround = parked;
     this.stalled = 0;
-    this.throttle = 0.7;
+    this.throttle = parked ? 0 : 0.7;
+    this.airTime = 0;
+    this.takeoff = false;
   }
 
   snapshot() {
@@ -145,10 +150,18 @@ export class Flight {
       tPitch -= 0.7 * this.stalled;
     } else this.wingDrop = 0;
 
+    if (this.assist && !this.onGround) {
+      const climb = Math.asin(THREE.MathUtils.clamp(this.vel.y / Math.max(V, 5), -1, 1));
+      const r = assistRates({ pitch: input.pitch, roll: input.roll, speed: V, bank, climb, alpha, throttle: this.throttle, agl: this.agl, sinceTakeoff: this.takeoff ? this.airTime : 99, q, S, mass: MASS, cl0: CL0, cla: CLA });
+      tRoll = r.roll + this.rollGust * 0.05;
+      tPitch = r.pitch;
+      tYaw = r.yaw + beta * 2.6 * eff;
+    }
+
     if (this.onGround) {
       tRoll = 0;
       tYaw = input.roll * 0.7 * THREE.MathUtils.clamp(V / 8, 0, 1) + input.yaw * 0.5;
-      tPitch = V > 24 ? input.pitch * 0.5 : 0;
+      tPitch = V > 24 ? this.nose(input, V) * 0.5 : 0;
     }
 
     const k = Math.min(1, dt * 7);
@@ -168,6 +181,9 @@ export class Flight {
 
     this.groundContact(dt, input);
   }
+
+  // Med flyghjälp lyfter planet själv när gasen är i och farten räcker
+  nose(input, V) { return this.assist && V > 28 && this.throttle > 0.6 ? Math.max(input.pitch, 0.5) : input.pitch; }
 
   // Ytan under (x, z): terräng, vatten eller toppen på ett tak, en bro eller en kaj
   surface(x, z, below = Infinity) {
@@ -215,6 +231,7 @@ export class Flight {
         const verdict = judgeTouchdown({ speed: this.airspeed, sink: -vy, bank: this.bank, pitch: this.pitchAngle, slope, stalled: this.stalled });
         if (!verdict.ok) return this.crash(surf.solid ? 'building' : 'terrain', this.pos.clone(), verdict.reason);
         this.onGround = true;
+        this.takeoff = false;
         this.events.push({ type: 'touchdown', soft: verdict.grade === 'soft', hard: verdict.grade === 'hard', vy, speed: this.airspeed, airTime: this.airTime, solid: surf.solid });
       }
       this.pos.y = ground + GEAR;
@@ -225,6 +242,7 @@ export class Flight {
       this.vel.y = Math.min(this.vel.y, 0);
     } else if (this.onGround && this.agl > 0.25) {
       this.onGround = false;
+      this.takeoff = true;
       this.events.push({ type: 'liftoff' });
     }
 
@@ -234,7 +252,8 @@ export class Flight {
       const fwdFlat = _fwd.clone().setY(0).normalize();
       const rightFlat = _right.clone().setY(0).normalize();
       const vf = this.vel.dot(fwdFlat), vs = this.vel.dot(rightFlat);
-      const decel = (input.brake ? 5 : 0.3) * dt;
+      // Med flyghjälp bromsar planet lugnt själv när gasen är av
+      const decel = (input.brake ? 5 : this.assist && this.throttle < 0.08 ? 2.4 : 0.3) * dt;
       const vf2 = Math.sign(vf) * Math.max(0, Math.abs(vf) - decel);
       const vs2 = vs * Math.max(0, 1 - dt * 6);
       const vy = this.vel.y;
@@ -248,7 +267,7 @@ export class Flight {
       const hR = S(px + rightFlat.x * 2, pz + rightFlat.z * 2), hL = S(px - rightFlat.x * 2, pz - rightFlat.z * 2);
       const groundPitch = Math.atan2(hF - hB, 5), groundRoll = Math.atan2(hR - hL, 4);
       _e.setFromQuaternion(this.quat, 'YXZ');
-      const lift = Math.abs(vf2) > 24 && input.pitch > 0.1;
+      const lift = Math.abs(vf2) > 24 && this.nose(input, Math.abs(vf2)) > 0.1;
       const target = groundPitch + 0.03 + (lift ? THREE.MathUtils.clamp(_e.x - groundPitch, 0, 0.2) : 0);
       _e.x += (target - _e.x) * Math.min(1, dt * 6);
       _e.z += (groundRoll - _e.z) * Math.min(1, dt * 8);

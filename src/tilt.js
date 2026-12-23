@@ -37,3 +37,12 @@ function shape(v) {
 export function tiltToStick({ wheel, lean }, neutralLean) {
   return { roll: shape(wheel / WHEEL_FULL), pitch: shape(-(lean - neutralLean) / LEAN_FULL) };
 }
+
+// Tummens avstånd från spakens mitt (pixlar) till styrvärden. Lugnt kring mitten, fullt utslag vid kanten.
+// Dra uppåt för att stiga. x och y är var knoppen ska ritas.
+export function thumbToStick(dx, dy, reach) {
+  const d = Math.hypot(dx, dy), k = d > reach ? reach / d : 1;
+  const x = dx * k, y = dy * k, r = Math.min(1, d / reach);
+  const dead = 0.1, out = r <= dead ? 0 : ((r - dead) / (1 - dead)) ** 1.5;
+  return { x, y, roll: d ? (dx / d) * out : 0, pitch: d ? (-dy / d) * out : 0 };
+}

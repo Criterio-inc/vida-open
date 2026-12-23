@@ -4,6 +4,7 @@ import { height, biomeWeights, oceanMask, WATER_LEVEL } from './world/heightfiel
 import { sitesNear } from './world/towns.js';
 import { archesNear } from './world/arches.js';
 import { townName } from './names.js';
+import { HOME } from './world/home.js';
 
 const N = 200; // rastrets upplösning
 
@@ -13,10 +14,11 @@ const BIOME_RGB = {
 };
 
 export class GameMap {
-  constructor(el) {
+  constructor(el, goHome) {
     this.el = el;
     this.canvas = el.querySelector('canvas');
     this.ctx = this.canvas.getContext('2d');
+    el.querySelector('.home').addEventListener('click', (e) => { e.stopPropagation(); if (!this.justOpened) goHome(); });
     this.open = false;
     this.center = { x: 0, z: 0 };
     this.span = 24000; // meter över kartans bredd
@@ -25,8 +27,12 @@ export class GameMap {
     this.job = null;
   }
 
+  // Trycket som öppnade kartan på telefonen når också det som ligger under fingret
+  get justOpened() { return performance.now() - this.openedAt < 450; }
+
   show(focus) {
     this.open = true;
+    this.openedAt = performance.now();
     this.center = { x: focus.x, z: focus.z };
     this.el.classList.add('open');
     this.resize();
@@ -164,6 +170,14 @@ export class GameMap {
         ctx.fillText(townName(s).name, sx, sy - 8 * dpr);
       }
     }
+    // Hemmabasen: ett litet hus i planets röda
+    {
+      const [sx, sy] = toS(HOME.x, HOME.z), k = 7 * dpr;
+      ctx.fillStyle = '#c4302a'; ctx.strokeStyle = '#fff7ec'; ctx.lineWidth = 1.6 * dpr; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(sx - k, sy + k * 0.8); ctx.lineTo(sx - k, sy - k * 0.1); ctx.lineTo(sx, sy - k); ctx.lineTo(sx + k, sy - k * 0.1); ctx.lineTo(sx + k, sy + k * 0.8); ctx.closePath();
+      ctx.stroke(); ctx.fill();
+      ctx.fillStyle = '#8c231e'; ctx.font = font(12, 600); ctx.fillText('Hemmabasen', sx, sy - 12 * dpr);
+    }
     // Valv: funna med namn, anade som ett svagt frågetecken
     for (const a of archesNear(this.center.x, this.center.z, this.span * 0.75)) {
       const [sx, sy] = toS(a.x, a.z);
@@ -209,7 +223,7 @@ export class GameMap {
     ctx.fillText('V I D A', W / 2, oy - 34 * dpr);
     ctx.font = font(12, 500);
     const nA = Object.keys(save.arches).length, nP = save.pins.length, nT = Object.keys(save.towns).length;
-    ctx.fillText(`${nA} valv  ·  ${Object.keys(save.courses || {}).length} ringbanor  ·  ${nP} landningsplatser  ·  ${nT} orter  ·  ${Math.round(save.km)} km  ·  ${(save.score || 0).toLocaleString('sv-SE')} poäng`, W / 2, oy + size + 34 * dpr);
+    ctx.fillText(`${nA} valv  ·  ${Object.keys(save.courses || {}).length} ringbanor  ·  ${nP} landningsplatser  ·  ${nT} orter  ·  ${Object.values(save.flights || {}).filter((f) => f.medal).length} medaljer  ·  ${Math.round(save.km)} km  ·  ${(save.score || 0).toLocaleString('sv-SE')} poäng`, W / 2, oy + size + 34 * dpr);
     ctx.font = font(11); ctx.fillStyle = 'rgba(74,46,34,.7)';
     ctx.fillText('pilar flytta  ·  Shift / Ctrl zooma  ·  C centrera  ·  klicka, K eller Esc stänger', W / 2, oy + size + 54 * dpr);
   }

@@ -1,6 +1,7 @@
 // Fotoläge: spelet står still, kameran kretsar fritt runt planet,
 // fyra filter och en knapp som sparar bilden.
 import * as THREE from 'three';
+import { MOBILE } from './style.js';
 
 export const FILTERS = [
   { name: 'Naturlig', sat: 1.06, tint: 0.12, grain: 0.035, vignette: 0.3, lift: 0 },
@@ -67,10 +68,14 @@ export class PhotoMode {
     render();
     renderer.domElement.toBlob((blob) => {
       if (!blob) return;
-      const a = document.createElement('a');
       const d = new Date();
       const pad = (n) => String(n).padStart(2, '0');
-      a.download = `vida-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+      const name = `vida-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+      // På telefonen kommer delningsrutan upp, med Spara bild
+      const file = new File([blob], name, { type: 'image/png' });
+      if (MOBILE && navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file] }).catch(() => {}); return; }
+      const a = document.createElement('a');
+      a.download = name;
       a.href = URL.createObjectURL(blob);
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);

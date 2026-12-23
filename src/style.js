@@ -14,6 +14,8 @@ export const STYLE = {
   heightFog: STIL === 'c',
   paint: STIL === 'c',
   shadowSize: MOBILE ? 2048 : 4096,
+  shadowRadius: MOBILE ? 260 : 420, // meter runt planet som får skuggor
+  light: MOBILE, // telefonen klarar ungefär en halv miljon trianglar per bild
 };
 
 // Stil c: dis som ligger tätare lågt, så att dalar och ravinbottnar får ett ljust
@@ -23,7 +25,7 @@ import * as THREE from 'three';
 if (STYLE.heightFog) {
   const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\n  varying float vFogDepth;\n  varying float vFogY;\n#endif';
-  C.fog_vertex = '#ifdef USE_FOG\n  vFogDepth = - mvPosition.z;\n  vFogY = (inverse(viewMatrix) * mvPosition).y;\n#endif';
+  C.fog_vertex = '#ifdef USE_FOG\n  vFogDepth = - mvPosition.z;\n  vFogY = dot(viewMatrix[1].xyz, mvPosition.xyz - viewMatrix[3].xyz);\n#endif';
   C.fog_pars_fragment = `#ifdef USE_FOG
   uniform vec3 fogColor;
   varying float vFogDepth;

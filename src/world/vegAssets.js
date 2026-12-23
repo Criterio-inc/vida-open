@@ -1,5 +1,7 @@
 // Växternas och stenarnas geometri och material (instansierade).
 import * as THREE from 'three';
+import { matt, addSky, compact } from '../matt.js';
+import { STYLE } from '../style.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function cactusGeometry() {
@@ -30,7 +32,8 @@ function treeGeometry() {
 // Buske: tre till fyra klumpar som bildar en tuva
 function bushGeometry() {
   const parts = [];
-  for (const [x, y, z, r] of [[0, 0.1, 0, 0.8], [0.6, 0, 0.25, 0.55], [-0.5, 0, -0.2, 0.6], [0.1, 0.35, -0.45, 0.45]]) {
+  const lumps = STYLE.light ? [[0.08, 0.1, 0.02, 0.86], [-0.55, 0, -0.2, 0.62]] : [[0, 0.1, 0, 0.8], [0.6, 0, 0.25, 0.55], [-0.5, 0, -0.2, 0.6], [0.1, 0.35, -0.45, 0.45]];
+  for (const [x, y, z, r] of lumps) {
     parts.push(shade(roughen(new THREE.IcosahedronGeometry(r, 0).scale(1, 0.75, 1), r * 0.15).translate(x, y, z), 0.6, 1.0));
   }
   return mergeGeometries(parts);
@@ -77,6 +80,7 @@ function shade(g, low, high) {
 // Instansfärgen ska bara färga kronan, inte stammen (stammen är brun, blå < 0,45)
 function crownTint(mat) {
   mat.onBeforeCompile = (sh) => {
+    addSky(sh);
     // Låt three räkna färgen som vanligt och återställ sedan stammens egen färg
     sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
       #if defined( USE_INSTANCING_COLOR ) && defined( USE_COLOR )
@@ -115,11 +119,11 @@ function grassGeometry() {
 
 export function createVegAssets() {
   return {
-    bush: { geo: bushGeometry(), mat: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.95, vertexColors: true }), shadow: true },
-    tree: { geo: treeGeometry(), mat: crownTint(new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, vertexColors: true })), shadow: true },
-    cactus: { geo: cactusGeometry(), mat: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.8 }), shadow: true },
-    rock: { geo: rockGeometry(), mat: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }), shadow: true },
-    pine: { geo: pineGeometry(), mat: crownTint(new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, vertexColors: true })), shadow: true },
-    grass: { geo: grassGeometry(), mat: new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1, side: THREE.DoubleSide }), shadow: false },
+    bush: { geo: compact(bushGeometry(), true), mat: matt({ flatShading: true, roughness: 0.95, vertexColors: true }), shadow: true },
+    tree: { geo: compact(treeGeometry(), true), mat: crownTint(matt({ flatShading: true, roughness: 0.9, vertexColors: true })), shadow: true },
+    cactus: { geo: compact(cactusGeometry(), true), mat: matt({ flatShading: true, roughness: 0.8 }), shadow: true },
+    rock: { geo: compact(rockGeometry(), true), mat: matt({ flatShading: true, roughness: 1 }), shadow: true },
+    pine: { geo: compact(pineGeometry(), true), mat: crownTint(matt({ flatShading: true, roughness: 0.9, vertexColors: true })), shadow: true },
+    grass: { geo: compact(grassGeometry(), true), mat: matt({ flatShading: true, roughness: 1, side: THREE.DoubleSide }), shadow: false },
   };
 }

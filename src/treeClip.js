@@ -2,6 +2,7 @@
 // och faller, en stubbe blir kvar, löv och flisor yr. Stammen är däremot hård:
 // går planet in i den under kronan blir det en krasch.
 import * as THREE from 'three';
+import { matt } from './matt.js';
 import { height, WATER_LEVEL } from './world/heightfield.js';
 
 const CELL = 16;
@@ -58,6 +59,10 @@ export class TreeClipper {
       pine: new THREE.ConeGeometry(1, 2.4, 7).translate(0, 0.4, 0),
     };
     this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    // Osynliga exemplar som ritas en gång bakom omslaget (warmUp), annars hackar första klippningen
+    this.warm = [];
+    this.crownMat = matt({ flatShading: true, roughness: 0.9, transparent: true });
+    for (const [g, m] of [[this.stumpGeo, this.stumpMat], [this.crownGeo.tree, this.crownMat]]) { const o = new THREE.Mesh(g, m); o.visible = false; o.castShadow = true; world.add(o); this.warm.push(o); }
   }
 
   // Anropas när en vegetationscell laddas: indexera dess träd
@@ -143,7 +148,7 @@ export class TreeClipper {
     this.sets.get(t.key)?.stumps.push(stump);
 
     // Kronan bryts loss och flyger med i planets riktning
-    const mat = new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, transparent: true });
+    const mat = this.crownMat.clone(); mat.color.copy(color); mat.onBeforeCompile = this.crownMat.onBeforeCompile;
     const crown = new THREE.Mesh(this.crownGeo[t.type], mat);
     const cy = t.type === 'tree' ? t.y + s.crownY * t.sy : t.y + (s.crownBottom + 2.2) * t.sy;
     crown.position.set(t.x, cy, t.z);

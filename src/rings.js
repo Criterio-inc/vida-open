@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { height, riverX, distToRiver, biomeWeights, oceanMask, WATER_LEVEL } from './world/heightfield.js';
 import { townInfluence } from './world/towns.js';
+import { STYLE } from './style.js';
 
 const CELL = 2400;
 const STEP = 165;
@@ -100,11 +101,22 @@ export function coursesNear(x, z, radius) {
 }
 
 // ---------- I världen ----------
-const torus = new THREE.TorusGeometry(1, 0.055, 8, 48);
-const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true).translate(0, 0.5, 0);
+const torus = new THREE.TorusGeometry(1, 0.055, STYLE.light ? 5 : 8, STYLE.light ? 28 : 48);
+export const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true).translate(0, 0.5, 0);
 
-function ringMat(color, opacity) {
-  return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+// Alla ringar i världen ritas på en gång. ringC är varje rings färg och täckning.
+const MAX = 512;
+export function ringPool(max = MAX) {
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: STYLE.light, side: THREE.DoubleSide, forceSinglePass: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 ringC;\nvarying vec4 vRing;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRing = ringC;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vRing;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor *= vRing;');
+  };
+  const mesh = new THREE.InstancedMesh(torus.clone(), mat, max);
+  mesh.geometry.setAttribute('ringC', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4));
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  return mesh;
 }
 
 export class Rings {
@@ -114,6 +126,8 @@ export class Rings {
     this.save = save;
     this.save.courses ||= {};
     this.loaded = new Map();
+    this.pool = ringPool();
+    world.add(this.pool);
     this.active = null;
     this.scanT = 0;
     this.t = 0;
@@ -125,36 +139,54 @@ export class Rings {
   }
 
   scan(focus) {
-    const near = coursesNear(focus.x, focus.z, 7000);
+    const near = coursesNear(focus.x, focus.z, STYLE.light ? 4500 : 7000);
     const ids = new Set(near.map((c) => c.id));
+    let changed = false;
     for (const c of near) {
       if (this.loaded.has(c.id)) continue;
       const g = new THREE.Group();
-      const meshes = c.rings.map((r, k) => {
-        const m = new THREE.Mesh(torus, ringMat(this.colors.idle, k === 0 ? 0.75 : 0.32));
-        m.position.set(r.x, r.y, r.z);
-        m.scale.setScalar(r.r);
-        // Ringens öppning vänd längs banan
-        m.rotation.y = Math.atan2(r.dir[0], r.dir[1]);
-        g.add(m);
-        return m;
-      });
       // Ljuspelare vid startringen, syns på långt håll
-      const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.0, 0.6), transparent: true, opacity: 0.12, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+      const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.0, 0.6), transparent: true, opacity: 0.12, depthWrite: false, toneMapped: STYLE.light, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
       const r0 = c.rings[0];
       beam.position.set(r0.x, groundAt(r0.x, r0.z), r0.z);
       beam.scale.set(3.2, 420, 3.2);
       g.add(beam);
       this.world.add(g);
-      this.loaded.set(c.id, { c, g, meshes, beam, side: c.rings.map(() => 0) });
+      this.loaded.set(c.id, { c, g, looks: c.rings.map(() => ({ color: this.colors.idle, a: 0 })), beam, side: c.rings.map(() => 0) });
+      changed = true;
     }
     for (const [id, it] of this.loaded) {
       if (ids.has(id) || this.active?.id === id) continue;
       this.world.remove(it.g);
-      for (const m of it.meshes) m.material.dispose();
       it.beam.material.dispose();
       this.loaded.delete(id);
+      changed = true;
     }
+    if (changed) this.arrange(focus);
+  }
+
+  // Ringarnas lägen, räknade från en punkt nära planet så att de inte skakar långt från världens mitt
+  arrange(focus) {
+    const at = this.pool.position.set(Math.round(focus.x), 0, Math.round(focus.z)), o = new THREE.Object3D();
+    let n = 0;
+    for (const it of this.loaded.values()) for (const r of it.c.rings) {
+      if (n === MAX) break;
+      o.position.set(r.x - at.x, r.y, r.z - at.z);
+      o.scale.setScalar(r.r);
+      o.rotation.y = Math.atan2(r.dir[0], r.dir[1]); // öppningen vänd längs banan
+      o.updateMatrix();
+      this.pool.setMatrixAt(n++, o.matrix);
+    }
+    this.pool.count = n;
+    this.pool.instanceMatrix.needsUpdate = true;
+  }
+
+  // Ringarnas färger just nu
+  paint() {
+    const c = this.pool.geometry.attributes.ringC;
+    let n = 0;
+    for (const it of this.loaded.values()) for (const l of it.looks) if (n < MAX) c.setXYZW(n++, l.color.r, l.color.g, l.color.b, l.a);
+    c.needsUpdate = true;
   }
 
   // Har planet passerat ringens plan inom radien sedan förra bilden?
@@ -169,7 +201,10 @@ export class Rings {
     return Math.hypot(lx, p.y - r.y) < r.r * 1.05;
   }
 
-  update(dt, flight) {
+  // hold: en av de fem flygningarna pågår, då göms de fria ringbanorna
+  update(dt, flight, hold = false) {
+    if (hold !== this.held) { this.held = hold; this.pool.visible = !hold; if (hold) this.active = null; for (const it of this.loaded.values()) { it.g.visible = !hold; it.side.fill(0); } }
+    if (hold) return;
     this.t += dt;
     const p = flight.pos;
     this.scanT -= dt;
@@ -179,23 +214,24 @@ export class Rings {
     for (const [id, it] of this.loaded) {
       const active = this.active?.id === id;
       it.beam.visible = !active;
-      it.beam.material.opacity = 0.1 + 0.04 * Math.sin(this.t * 1.5);
+      it.beam.material.opacity = (0.1 + 0.04 * Math.sin(this.t * 1.5)) * (STYLE.light ? 0.45 : 1); // skärmens egen blandning lyser starkare
       if (!active) {
         if (this.crossed(it, 0, p) && !flight.onGround) this.start(it);
-        it.meshes.forEach((m, k) => { m.material.color.copy(this.colors.idle); m.material.opacity = k === 0 ? 0.75 * pulse : 0.3; m.visible = true; });
+        it.looks.forEach((l, k) => { l.color = this.colors.idle; l.a = k === 0 ? 0.75 * pulse : 0.3; });
         continue;
       }
       const a = this.active;
-      it.meshes.forEach((m, k) => {
-        if (k < a.next) { m.visible = (this.t - (a.passedAt[k] || 0)) < 1.2; m.material.color.copy(this.colors.done); m.material.opacity = 0.5; }
-        else if (k === a.next) { m.material.color.copy(this.colors.next); m.material.opacity = 0.95 * pulse; m.visible = true; }
-        else { m.material.color.copy(this.colors.idle); m.material.opacity = 0.35; m.visible = true; }
+      it.looks.forEach((l, k) => {
+        if (k < a.next) { l.color = this.colors.done; l.a = this.t - (a.passedAt[k] || 0) < 1.2 ? 0.5 : 0; }
+        else if (k === a.next) { l.color = this.colors.next; l.a = 0.95 * pulse; }
+        else { l.color = this.colors.idle; l.a = 0.35; }
       });
       if (this.crossed(it, a.next, p)) this.passRing(it);
       // Avbryt om man tappat banan
       const nr = it.c.rings[Math.min(a.next, it.c.rings.length - 1)];
       if (this.t - a.lastT > 28 || Math.hypot(p.x - nr.x, p.z - nr.z) > 1400 || flight.crashed) this.abort('Banan avbruten');
     }
+    this.paint();
   }
 
   start(it) {

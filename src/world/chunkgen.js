@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { height, distToRiver, WATER_LEVEL, fbm, biomeWeights, lakeMask } from './heightfield.js';
 import * as HF from './heightfield.js';
 import { townInfluence, streetAt } from './towns.js';
+import { homeInfluence, homeClear } from './home.js';
 
 const _ti = { w: 0, site: null };
 
@@ -137,6 +138,13 @@ function colorAt(x, y, z, ny, out) {
     }
     out.lerp(c, THREE.MathUtils.smoothstep(t.w, 0.5, 0.9) * (1 - THREE.MathUtils.smoothstep(1 - ny, 0.2, 0.45)));
   }
+  // Hemmabasen: klippt gräs som tonar ut i sanden
+  const home = homeInfluence(x, z);
+  if (home > 0.3) {
+    const g = fbm(x / 26, z / 26, 2);
+    tmp.copy(C.bank).lerp(C.grassDry, 0.35).lerp(g > 0 ? C.bankDark : C.grassDry, Math.min(0.55, Math.abs(g) * 1.3));
+    out.lerp(tmp, THREE.MathUtils.smoothstep(home + g * 0.25, 0.55, 0.95) * 0.85 * (1 - THREE.MathUtils.smoothstep(1 - ny, 0.05, 0.2)));
+  }
   // Under vattnet: sand som blir turkos och sedan djupblå
   if (y < WATER_LEVEL + 0.3) {
     const depth = WATER_LEVEL - y;
@@ -194,7 +202,7 @@ export function buildChunkData(x0, z0, size, seg) {
       const dry = y > WATER_LEVEL + 1 ? 1 : 0;
       rk[p * 3] = Math.min(1, bw.desert + bw.dunes * 0.5 + bw.steppe * 0.3) * town * dry;
       rk[p * 3 + 1] = Math.min(1, bw.mountain + bw.forest * 0.6) * town * dry;
-      rk[p * 3 + 2] = Math.min(1, bw.desert + bw.dunes) * (y > WATER_LEVEL + 0.5 ? 1 : 0) * town;
+      rk[p * 3 + 2] = Math.min(1, bw.desert + bw.dunes) * (y > WATER_LEVEL + 0.5 ? 1 : 0) * town * (homeInfluence(x0 + lx, z0 + lz) > 0.7 ? 0 : 1);
       // Svackor och klippfötter blir mörkare, kanter och krön lite ljusare
       const around = (at(i - O, j) + at(i + O, j) + at(i, j - O) + at(i, j + O)) / 4;
       const dip = around - y;
@@ -254,13 +262,14 @@ export function buildVegData(x0, z0, size, seed, density = 1) {
     const x = x0 + lx, z = z0 + lz;
     const h = height(x, z);
     if (h < WATER_LEVEL + 0.6) continue;
-    if (townInfluence(x, z, _ti).w > 0.8) continue;
+    if (townInfluence(x, z, _ti).w > 0.8 || homeClear(x, z)) continue;
     const it = (type, scale, extra = 0) => out[type].push([lx, h, lz, scale, extra]);
     biomeWeights(x, z, w);
     // Välj biom för just den här punkten efter vikterna (ger mjuka blandzoner)
     let pick = rnd(), biome = 'desert';
     for (const b of ['desert', 'dunes', 'steppe', 'forest', 'mountain']) { pick -= w[b]; if (pick <= 0) { biome = b; break; } }
     const sl = slopeAt(x, z);
+    if (sl > 0.4 && homeInfluence(x, z) > 0.01) continue; // inga lösa stenar i klippan ovanför basen
     const r = rnd();
     const dr = distToRiver(x, z);
 

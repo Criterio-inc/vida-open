@@ -2,6 +2,7 @@
 // Placeras deterministiskt per cell, byggs som en böjd sten-tub med
 // kollisionslådor längs bågen och en öppning man kan flyga igenom.
 import * as THREE from 'three';
+import { matt } from '../matt.js';
 import { height, riverX, biomeWeights, oceanMask, distToRiver, WATER_LEVEL } from './heightfield.js';
 import { townInfluence } from './towns.js';
 
@@ -168,7 +169,7 @@ export function buildArchMesh(a) {
   geo.setIndex(idx);
   geo = geo.toNonIndexed();
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(geo, matt({ vertexColors: true, flatShading: true, roughness: 0.95, side: THREE.DoubleSide }));
   mesh.position.set(a.x, a.base, a.z);
   mesh.rotation.y = -a.angle;
   mesh.castShadow = true;

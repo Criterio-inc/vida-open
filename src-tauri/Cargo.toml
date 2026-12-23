@@ -1,6 +1,6 @@
 [package]
 name = "vida"
-version = "1.1.0"
+version = "1.2.0"
 description = "Vida: lugn och utmanande flygning"
 authors = ["Pär Levander"]
 edition = "2021"
@@ -23,3 +23,9 @@ strip = false
 
 [profile.release.build-override]
 strip = false
+
+# iOS: håll skärmen tänd under flygningen och läs telefonens värmeläge
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder"] }

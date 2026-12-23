@@ -1,5 +1,6 @@
 // Vingspetsvirvlar, damm, vattenstänk och efterbehandling (fartoskärpa).
 import * as THREE from 'three';
+import { MOBILE } from './style.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 export class Trail {
@@ -82,7 +83,7 @@ export class Particles {
       fragmentShader: `
         uniform sampler2D map; varying vec4 vC;
         void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vC.rgb, vC.a * t.a);
-          #include <colorspace_fragment>
+          #include <vida_finish>
         }`,
       transparent: true, depthWrite: false,
     });
@@ -156,7 +157,7 @@ export function gradePass() {
       shadowTint: { value: new THREE.Color('#3a4a6a') },
       lightTint: { value: new THREE.Color('#fff2e0') },
       tintAmt: { value: 0.12 },
-      grain: { value: 0.035 },
+      grain: { value: MOBILE ? 0 : 0.035 },
       vignette: { value: 0.3 },
       sat: { value: 1.06 },
       lift: { value: 0 },

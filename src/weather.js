@@ -144,7 +144,7 @@ function createDeck() {
         float f = 1.0 - exp(-pow(vDist * fogD * 0.7, 2.0));
         c = mix(c, haze, f);
         gl_FragColor = vec4(c, a * 0.96);
-        #include <colorspace_fragment>
+        #include <vida_finish>
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat);
@@ -190,7 +190,9 @@ function createRain() {
         p += streak * end; vEnd = end;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
     fragmentShader: `uniform float amount; varying float vEnd;
-      void main(){ gl_FragColor = vec4(0.78, 0.84, 0.92, amount * 0.42 * (0.4 + vEnd * 0.6)); }`,
+      void main(){ gl_FragColor = vec4(0.78, 0.84, 0.92, amount * 0.42 * (0.4 + vEnd * 0.6));
+        #include <vida_finish>
+      }`,
   });
   const mesh = new THREE.LineSegments(geo, mat);
   mesh.frustumCulled = false;

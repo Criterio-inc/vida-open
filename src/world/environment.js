@@ -1,6 +1,7 @@
 // Himmel, sol och måne, dimma, vatten och moln, styrt av en dygnscykel.
 // Varje tid på dygnet har en egen palett; mellan dem blandas allt mjukt.
 import * as THREE from 'three';
+import { matt, skyLight, compact } from '../matt.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER_LEVEL } from './heightfield.js';
 import { STYLE } from '../style.js';
@@ -75,7 +76,7 @@ export function createEnvironment(scene, world, renderer, origin) {
   const sun = new THREE.DirectionalLight(pal.sun, pal.sunI);
   sun.castShadow = true;
   // Stil b och c: en stor skuggkarta som täcker ravinen, så att klippväggarna kastar skugga
-  const R = STYLE.farShadows ? 420 : 70;
+  const R = STYLE.farShadows ? STYLE.shadowRadius : 70;
   sun.shadow.mapSize.setScalar(STYLE.farShadows ? STYLE.shadowSize : 2048);
   const sc = sun.shadow.camera;
   sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 10; sc.far = STYLE.farShadows ? 2400 : 900;
@@ -111,6 +112,7 @@ export function createEnvironment(scene, world, renderer, origin) {
     sun,
     sunDir,
     clouds,
+    water: water.mesh,
     get fog() { return scene.fog; },
     // focus i världskoordinater, camPos i renderkoordinater
     update(dt, focus, camPos, thermals = [], windVec = null) {
@@ -160,6 +162,8 @@ export function createEnvironment(scene, world, renderer, origin) {
       for (const e of envMaps) { const d = Math.min(Math.abs(e.h - state.hour), 24 - Math.abs(e.h - state.hour)); if (d < bd) { bd = d; best = e; } }
       scene.environment = best.tex;
       scene.environmentIntensity = p.env;
+      skyLight.up.value.copy(p.mid).lerp(p.zenith, 0.35).multiplyScalar(p.env * Math.PI);
+      skyLight.down.value.copy(p.hemiGround).multiplyScalar(p.env * Math.PI);
 
       water.update(dt, focus, p.water);
       clouds.update(dt, focus, thermals, windVec, p.cloud, w.cloudGrey);
@@ -206,8 +210,8 @@ normal = normalize((viewMatrix * vec4(normalize(wn), 0.0)).xyz);`);
 
 function createClouds() {
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
-    color: '#ffffff', roughness: 1, emissive: '#d9e4ee', emissiveIntensity: 0.35, fog: true,
+  const mat = matt({
+    color: '#ffffff', roughness: 1, emissive: '#d9e4ee', emissiveIntensity: 0.35, fog: true, flatShading: STYLE.light,
   });
   let seed = 3;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -217,7 +221,7 @@ function createClouds() {
     const n = 5 + Math.floor(rnd() * 5);
     for (let i = 0; i < n; i++) {
       const r = 14 + rnd() * 18;
-      const g = new THREE.IcosahedronGeometry(r, 2);
+      const g = new THREE.IcosahedronGeometry(r, STYLE.light ? 1 : 2);
       g.scale(1, 0.62, 1);
       g.translate((i - n / 2) * 18 + rnd() * 10, rnd() * 8, (rnd() - 0.5) * 26);
       parts.push(g);
@@ -226,17 +230,30 @@ function createClouds() {
     const pos = merged.attributes.position;
     for (let i = 0; i < pos.count; i++) if (pos.getY(i) < -3) pos.setY(i, -3);
     merged.computeVertexNormals();
-    geos.push(merged);
+    geos.push(compact(merged, true));
+  }
+  // Alla moln av samma form ritas på en gång
+  const pools = geos.map((g) => { const m = new THREE.InstancedMesh(g, mat, 96); m.frustumCulled = false; m.count = 0; group.add(m); return m; });
+  const cloud = (k) => { const o = new THREE.Object3D(); o.pool = pools[k % pools.length]; return o; };
+  function arrange(focus) {
+    group.position.set(Math.round(focus.x), 0, Math.round(focus.z));
+    for (const p of pools) p.count = 0;
+    const put = (o) => {
+      if (!o.visible || o.pool.count === 96) return;
+      o.position.sub(group.position); o.updateMatrix(); o.position.add(group.position);
+      o.pool.setMatrixAt(o.pool.count++, o.matrix);
+    };
+    items.forEach(put); capped.forEach(put);
+    for (const p of pools) p.instanceMatrix.needsUpdate = true;
   }
   const span = 9000;
   const items = [];
   for (let i = 0; i < 28; i++) {
-    const mesh = new THREE.Mesh(geos[i % geos.length], mat);
+    const mesh = cloud(i);
     const s = 1 + rnd() * 2.2;
     mesh.scale.set(s, s * (0.8 + rnd() * 0.4), s);
     mesh.position.set((rnd() - 0.5) * span, 1150 + rnd() * 450, (rnd() - 0.5) * span);
     mesh.rotation.y = rnd() * 6.28;
-    group.add(mesh);
     items.push(mesh);
   }
   const capped = new Map();
@@ -263,10 +280,9 @@ function createClouds() {
         let m = capped.get(th.id);
         if (!m) {
           const h = hashStr(th.id);
-          m = new THREE.Mesh(geos[h % geos.length], mat);
+          m = cloud(h);
           m.rotation.y = (h % 628) / 100;
           m.userData.size = 0.9 + (h % 100) / 60;
-          group.add(m);
           capped.set(th.id, m);
         }
         const grow = THREE.MathUtils.smoothstep(th.life, 0.08, 0.35) * (1 - THREE.MathUtils.smoothstep(th.life, 0.8, 0.98));
@@ -275,7 +291,8 @@ function createClouds() {
         m.scale.set(s * 1.1, s * 0.85, s * 1.1);
         m.position.set(th.capX, th.ground + th.top + 25, th.capZ);
       }
-      for (const [id, m] of capped) if (!seen.has(id)) { group.remove(m); capped.delete(id); }
+      for (const id of capped.keys()) if (!seen.has(id)) capped.delete(id);
+      arrange(focus);
     },
   };
 }
@@ -330,8 +347,7 @@ function createSky() {
         float m = max(dot(d, normalize(moonDir)), 0.0);
         c += vec3(0.85, 0.88, 0.95) * (smoothstep(0.99955, 0.9997, m) * 1.6 + pow(m, 60.0) * 0.12) * stars * sunVis;
         gl_FragColor = vec4(c, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        #include <vida_finish>
       }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), mat);

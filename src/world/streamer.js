@@ -13,6 +13,7 @@ import { createTownAssets } from './townAssets.js';
 import { VEG_TYPES, TOWN_CATS } from './chunkgen.js';
 import { sitesNear } from './towns.js';
 import { Solids } from './solids.js';
+import { HOME } from './home.js';
 import { STYLE } from '../style.js';
 
 export const BIG = 1024;
@@ -48,16 +49,19 @@ export class WorldStreamer {
   }
 
   // Vilka bitar ska finnas när planet står i storcell (bx, bz)?
-  desired(bx, bz) {
+  // fcx, fcz: närmaste hörn mellan fina rutor (telefonen har full skärpa bara i de fyra rutorna runt det)
+  desired(bx, bz, fcx = bx * 2, fcz = bz * 2) {
+    const light = STYLE.light;
+    if (light) return this.desiredLight(bx, bz, fcx, fcz);
     const want = new Map();
     for (let dz = -COARSE_R; dz <= COARSE_R; dz++) {
       for (let dx = -COARSE_R; dx <= COARSE_R; dx++) {
         const cx = bx + dx, cz = bz + dz;
         const r = Math.max(Math.abs(dx), Math.abs(dz));
         if (r <= FINE_R) {
-          const seg = r <= 1 ? 128 : 64;
           for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
             const fx = cx * 2 + i, fz = cz * 2 + j;
+            const seg = r <= 1 ? 128 : 64;
             want.set(`f:${fx}:${fz}:${seg}`, { kind: 'chunk', x0: fx * FINE, z0: fz * FINE, size: FINE, seg, prio: r * 10 + Math.hypot(i - 0.5, j - 0.5) });
           }
           const density = r <= 1 ? 1 : 0.45;
@@ -68,7 +72,46 @@ export class WorldStreamer {
         }
       }
     }
-    // Orter inom 8,5 km
+    return this.addSites(want, bx, bz);
+  }
+
+  // Telefonen: samma landskap med färre och större rutor. Ju längre bort, desto större.
+  desiredLight(bx, bz, fcx, fcz) {
+    const want = new Map();
+    const far = (cx, cz) => Math.max(Math.abs(cx - bx), Math.abs(cz - bz));
+    // Avståndet till rutan om n storceller med hörn i (cx, cz)
+    const gap = (cx, cz, n) => Math.max(Math.max(cx - bx, bx - (cx + n - 1), 0), Math.max(cz - bz, bz - (cz + n - 1), 0));
+    const put = (cx, cz, n) => {
+      const g = gap(cx, cz, n);
+      if (g > COARSE_R) return;
+      if ((n === 4 && g <= 5) || (n === 2 && g <= FINE_R)) {
+        for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) put(cx + (i * n) / 2, cz + (j * n) / 2, n / 2);
+        return;
+      }
+      const near = (fx, fz) => Math.max(Math.abs(fx - fcx + 0.5), Math.abs(fz - fcz + 0.5));
+      const parts = [0, 1, 2, 3].map((k) => [cx * 2 + (k & 1), cz * 2 + (k >> 1)]);
+      if (n === 1 && parts.some(([x, z]) => near(x, z) < 2)) {
+        for (const [x, z] of parts) {
+          const seg = near(x, z) < 1 ? (home ? 128 : 80) : 40;
+          want.set(`f:${x}:${z}:${seg}`, { kind: 'chunk', x0: x * FINE, z0: z * FINE, size: FINE, seg, prio: near(x, z) });
+        }
+        return;
+      }
+      want.set(`c:${cx}:${cz}:${n}`, { kind: 'chunk', x0: cx * BIG, z0: cz * BIG, size: BIG * n, seg: 40, prio: 5 + g * 10 });
+    };
+    // Vid hemmabasen står planet stilla intill klippfoten, där syns grövre mark som taggar
+    const home = Math.hypot(fcx * FINE - HOME.x, fcz * FINE - HOME.z) < 900;
+    const lo = (v) => Math.floor((v - COARSE_R) / 4) * 4;
+    for (let cz = lo(bz); cz <= bz + COARSE_R; cz += 4) for (let cx = lo(bx); cx <= bx + COARSE_R; cx += 4) put(cx, cz, 4);
+    for (let cz = bz - FINE_R; cz <= bz + FINE_R; cz++) for (let cx = bx - FINE_R; cx <= bx + FINE_R; cx++) {
+      const density = far(cx, cz) <= 1 ? 0.5 : 0.15;
+      want.set(`v:${cx}:${cz}:${density}`, { kind: 'veg', x0: cx * BIG, z0: cz * BIG, size: BIG, seed: hashCell(cx, cz), density, prio: far(cx, cz) * 10 + 5 });
+    }
+    return this.addSites(want, bx, bz);
+  }
+
+  // Orter inom 8,5 km
+  addSites(want, bx, bz) {
     const fx = (bx + 0.5) * BIG, fz = (bz + 0.5) * BIG;
     for (const s of sitesNear(fx, fz, 8500)) {
       want.set(`t:${s.i}:${s.j}`, { kind: 'town', i: s.i, j: s.j, prio: 12 + Math.hypot(s.x - fx, s.z - fz) / 400 });
@@ -78,9 +121,11 @@ export class WorldStreamer {
 
   update(focus) {
     const bx = Math.floor(focus.x / BIG), bz = Math.floor(focus.z / BIG);
-    if (!this.cell || this.cell.x !== bx || this.cell.z !== bz) {
-      this.cell = { x: bx, z: bz };
-      const want = (this.want = this.desired(bx, bz));
+    const fx = Math.round(focus.x / FINE), fz = Math.round(focus.z / FINE);
+    const moved = !this.cell || this.cell.x !== bx || this.cell.z !== bz || (STYLE.light && (this.cell.fx !== fx || this.cell.fz !== fz));
+    if (moved) {
+      this.cell = { x: bx, z: bz, fx, fz };
+      const want = (this.want = this.desired(bx, bz, fx, fz));
       for (const [key, it] of this.items) it.stale = !want.has(key);
       this.queue = [];
       const inflightKeys = new Set([...this.inflight.values()].map((j) => j.key));
@@ -159,6 +204,8 @@ export class WorldStreamer {
     mesh.updateMatrix();
     this.parent.add(mesh);
     this.items.set(job.key, { mesh, stale: false });
+    // Samma ruta i en annan upplösning byts direkt, annars flimrar de två mot varandra
+    if (job.size === FINE) for (const s of [128, 80, 64, 40]) if (s !== job.seg) this.remove(job.key.replace(/\d+$/, s));
   }
 
   addVeg(job, d) {
@@ -172,7 +219,7 @@ export class WorldStreamer {
       im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3);
       im.userData.vegType = type;
       im.position.set(job.x0, 0, job.z0);
-      im.castShadow = a.shadow;
+      im.castShadow = a.shadow && !(STYLE.light && (type === 'bush' || type === 'rock'));
       im.receiveShadow = true;
       im.computeBoundingSphere();
       im.matrixAutoUpdate = false;

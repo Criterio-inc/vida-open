@@ -28,7 +28,7 @@ export function showPlace(name, sub) {
 export class Places {
   constructor(discovery) {
     this.discovery = discovery;
-    this.biome = 'desert'; this.town = null; this.shownAt = new Map();
+    this.biome = null; this.town = null; this.shownAt = new Map();
     this.t = 0; this.lastBiomeShow = -99; this.clock = 0;
   }
 

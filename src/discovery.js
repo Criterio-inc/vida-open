@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { archesNear, buildArchMesh, archColliders, insideOpening, toArchLocal } from './world/arches.js';
 import { height, WATER_LEVEL } from './world/heightfield.js';
 import { createPlaneModel } from './plane/model.js';
+import { STYLE } from './style.js';
 
 const KEY = 'vida.save.v1';
 
@@ -53,7 +54,7 @@ export class Discovery {
       pole: new THREE.CylinderGeometry(0.12, 0.12, 7, 6).translate(0, 3.5, 0),
       cloth: (() => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(3.2, -0.8); s.lineTo(0, -1.6); s.lineTo(0, 0); return new THREE.ShapeGeometry(s).translate(0.12, 6.9, 0); })(),
     };
-    this.flagMat = { pole: new THREE.MeshStandardMaterial({ color: '#f2efe8' }), cloth: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.55, 0.25), side: THREE.DoubleSide, toneMapped: false }) };
+    this.flagMat = { pole: new THREE.MeshStandardMaterial({ color: '#f2efe8' }), cloth: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.55, 0.25), side: THREE.DoubleSide, toneMapped: STYLE.light }) };
     for (const p of this.save.pins) this.addFlag(p);
   }
 
@@ -191,7 +192,7 @@ export class Discovery {
       if (!key.startsWith(fromId + '>')) continue;
       if (!best || r.at > best.at) best = r;
     }
-    if (!best || !best.path?.length) { this.ghost.path = null; this.ghost.model.root.visible = false; return; }
+    if (this.quiet || !best || !best.path?.length) { this.ghost.path = null; this.ghost.model.root.visible = false; return; }
     this.ghost.path = best.path;
     this.ghost.t = 0;
     this.ghost.route = best;
@@ -200,6 +201,7 @@ export class Discovery {
 
   updateGhost(dt) {
     const g = this.ghost;
+    if (this.quiet && g.path) { g.path = null; g.model.root.visible = false; } // Flyg fritt
     if (!g.path) return;
     g.t += dt;
     const f = g.t / 0.1;

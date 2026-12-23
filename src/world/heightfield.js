@@ -3,6 +3,7 @@
 // en slingrande flodravin och fristående mesas.
 import { createNoise2D } from 'simplex-noise';
 import { townInfluence } from './towns.js';
+import { HOME, homeInfluence } from './home.js';
 
 function mulberry32(seed) {
   return function () {
@@ -239,6 +240,12 @@ export function height(x, z) {
 
   // Skrovlighet, mer i berg, nästan ingen i städer
   h += fbm(x / 24, z / 24, 2) * (1.1 + w.mountain * 2.5) * (1 - town.w * 0.9);
+  // Hemmabasen: helt plan mark, inskuren i ravinväggen
+  const home = homeInfluence(x, z);
+  if (home > 0) {
+    h += (HOME.y - h) * home;
+    lastWall = Math.max(lastWall * (1 - home), smooth(1.5, 5, h - HOME.y)); // berget börjar i en jämn linje vid gräset
+  }
   return h;
 }
 
@@ -246,10 +253,3 @@ export function distToRiver(x, z) {
   return Math.abs(x - riverX(z));
 }
 
-// Startpunkt: i ravinen, med nosen längs floden.
-export function spawnPoint(z0 = -600) {
-  const x = riverX(z0);
-  const xa = riverX(z0 - 10);
-  const heading = Math.atan2(-(xa - x), 10); // yaw så att -Z pekar mot flodens riktning
-  return { x, z: z0, y: 150, heading };
-}

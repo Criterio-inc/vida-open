@@ -1,6 +1,9 @@
-// Pekskärmen: lutningsstyrning, gasreglage för högertummen, bromsknapp och en knapprad.
-// Utan gyro (eller om spelaren nekar) blir vänstra halvan av skärmen en spak man drar i.
-import { upOnScreen, tiltAngles, pickSign, tiltToStick } from './tilt.js';
+// Pekskärmen: en spak för vänstertummen, gasreglage för högertummen, bromsknapp och en knapprad.
+// Den som vill kan i stället styra genom att luta telefonen.
+import { upOnScreen, tiltAngles, pickSign, tiltToStick, thumbToStick } from './tilt.js';
+
+const REACH = 62; // pixlar från mitten till fullt utslag
+const KEY = 'vida.lutning';
 
 const ICON = {
   pause: '<rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/>',
@@ -8,7 +11,7 @@ const ICON = {
   view: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/>',
   back: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4.5v4h4"/>',
-  level: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h5M15.5 12h5M12 3.5v3"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
   gauge: '<path d="M4.5 16a8 8 0 1 1 15 0"/><path d="m12 13 3.5-4"/>',
 };
 const svg = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
@@ -31,9 +34,9 @@ export function createTouch({ input, getThrottle, toast }) {
       <button data-k="KeyF" aria-label="Fotoläge">${svg('camera')}</button>
       <button data-k="KeyR" aria-label="Backa">${svg('back')}</button>
       <button data-k="Tab" aria-label="Instrument">${svg('gauge')}</button>
-      <button data-a="level" aria-label="Nolla lutningen">${svg('level')}</button>
+      <button data-k="Settings" aria-label="Inställningar">${svg('settings')}</button>
     </div>
-    <div class="stickzone"></div>
+    <div class="stickzone"></div><div class="stick"><i></i></div>
     <div class="throttle"><div class="fill"></div><div class="knob"></div><small>gas</small></div>
     <button class="brake">broms</button>
     <button class="snap">Spara bild</button>`;
@@ -46,10 +49,10 @@ export function createTouch({ input, getThrottle, toast }) {
   // Knappraden
   root.querySelectorAll('.bar button').forEach((b) => b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (b.dataset.a === 'level') { level(); toast('Lutningen nollad', 1400); return; }
     input.tap(b.dataset.k);
   }));
-  root.querySelector('.snap').addEventListener('pointerdown', (e) => { e.preventDefault(); input.tap('Enter'); });
+  // click: iOS öppnar bara delningsrutan efter ett avslutat tryck
+  root.querySelector('.snap').addEventListener('click', (e) => { e.preventDefault(); input.tap('Enter'); });
 
   // Bromsen gäller så länge tummen ligger kvar
   const brake = root.querySelector('.brake');
@@ -74,8 +77,10 @@ export function createTouch({ input, getThrottle, toast }) {
   thr.addEventListener('pointermove', (e) => { if (sliding) setThrottle(e); });
   for (const ev of ['pointerup', 'pointercancel']) thr.addEventListener(ev, () => (sliding = false));
 
-  // Lutningen
-  let last = null, sign = 1, neutral = 35, gyro = false;
+  // Lutningen, för den som hellre styr så
+  let last = null, sign = 1, neutral = 35, permission = null;
+  let tilt = false;
+  const store = (v) => { try { if (v === undefined) return localStorage.getItem(KEY) === '1'; localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* minns inte valet */ } return false; };
   function level() {
     if (!last) return;
     const a = screenAngle();
@@ -86,30 +91,57 @@ export function createTouch({ input, getThrottle, toast }) {
     if (e.beta == null) return;
     const first = !last;
     last = { beta: e.beta, gamma: e.gamma };
-    if (first) { gyro = true; level(); root.classList.add('gyro'); }
-    const t = tiltAngles(upOnScreen(e.beta, e.gamma, sign * screenAngle()));
-    input.stick = tiltToStick(t, neutral);
+    if (first) level();
+    input.stick = tiltToStick(tiltAngles(upOnScreen(e.beta, e.gamma, sign * screenAngle())), neutral);
+  }
+  async function setTilt(on) {
+    removeEventListener('deviceorientation', onTilt);
+    last = null; input.stick = null;
+    if (on) {
+      permission = 'behövs inte';
+      const ask = window.DeviceOrientationEvent?.requestPermission;
+      if (ask) permission = await ask.call(DeviceOrientationEvent).catch((err) => `fel: ${err}`);
+      on = permission === 'granted' || !ask;
+      if (on) addEventListener('deviceorientation', onTilt);
+    }
+    tilt = on;
+    root.classList.toggle('gyro', tilt);
+    store(tilt);
+    return tilt;
   }
   // Efter en vändning hålls telefonen på ett nytt sätt
   addEventListener('orientationchange', () => setTimeout(level, 600));
 
-  // Utan gyro: dra med vänster tumme, 70 px från startpunkten ger fullt utslag
-  const zone = root.querySelector('.stickzone');
-  let from = null;
+  // Spaken: den hamnar under tummen var man än sätter ner den
+  const zone = root.querySelector('.stickzone'), stick = root.querySelector('.stick'), knob = stick.querySelector('i');
+  let from = null, id = null;
+  const move = (x, y) => {
+    const s = thumbToStick(x - from.x, y - from.y, REACH);
+    input.stick = { roll: s.roll, pitch: s.pitch };
+    knob.style.transform = `translate(${s.x}px, ${s.y}px)`;
+  };
   zone.addEventListener('pointerdown', (e) => {
-    if (gyro) return;
+    if (tilt || from) return;
+    e.preventDefault();
     capture(zone, e);
-    from = { x: e.clientX, y: e.clientY };
-    input.stick = { roll: 0, pitch: 0 };
+    id = e.pointerId; from = { x: e.clientX, y: e.clientY };
+    stick.style.left = `${from.x}px`; stick.style.top = `${from.y}px`;
+    stick.classList.add('on');
+    move(from.x, from.y);
   });
-  zone.addEventListener('pointermove', (e) => {
-    if (!from || gyro) return;
-    const c = (v) => Math.max(-1, Math.min(1, v / 70));
-    input.stick = { roll: c(e.clientX - from.x), pitch: c(e.clientY - from.y) * -1 };
+  zone.addEventListener('pointermove', (e) => { if (from && e.pointerId === id) move(e.clientX, e.clientY); });
+  for (const ev of ['pointerup', 'pointercancel']) zone.addEventListener(ev, (e) => {
+    if (e.pointerId !== id) return;
+    from = null; id = null; input.stick = null;
+    stick.classList.remove('on'); stick.style.left = stick.style.top = ''; knob.style.transform = '';
   });
-  for (const ev of ['pointerup', 'pointercancel']) zone.addEventListener(ev, () => { from = null; if (!gyro) input.stick = null; });
 
   return {
+    get tilting() { return tilt; },
+    get permission() { return permission; },
+    async setTilt(want) { if (!(await setTilt(want)) && want) toast('Rörelsesensorn är avstängd', 2600); },
+    // Visas när planet har lättat, då behövs det
+    steerTip() { toast(tilt ? 'Luta telefonen för att styra' : 'Styr med vänster tumme', 3600); },
     // Startknappen. iOS frågar om rörelsesensorerna först när spelaren trycker,
     // och ljudet får också bara starta efter ett tryck.
     gate(el) {
@@ -121,13 +153,9 @@ export function createTouch({ input, getThrottle, toast }) {
           e.preventDefault();
           el.removeEventListener('click', go);
           input.onAny?.();
-          let allowed = true;
-          const ask = window.DeviceOrientationEvent?.requestPermission;
-          if (ask) allowed = (await ask.call(DeviceOrientationEvent).catch(() => 'denied')) === 'granted';
-          if (allowed) addEventListener('deviceorientation', onTilt);
+          if (store()) await setTilt(true);
           root.hidden = false;
           showThrottle(getThrottle());
-          setTimeout(() => toast(gyro ? 'Luta telefonen för att styra' : 'Dra med vänster tumme för att styra', 3200), 3000);
           document.documentElement.requestFullscreen?.().catch(() => {});
           resolve();
         };

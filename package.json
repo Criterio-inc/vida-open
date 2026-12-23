@@ -1,7 +1,7 @@
 {
   "name": "vida",
   "private": true,
-  "version": "0.0.1",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5195 --strictPort",

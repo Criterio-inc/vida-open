@@ -7,6 +7,7 @@ export function createScore(discovery) {
   let hideT = 0;
   discovery.save.score ||= 0;
   return function award(points, label) {
+    if (award.off) return; // Flyg fritt
     flightScore += points;
     discovery.save.score += points;
     discovery.persist();
